@@ -21,7 +21,7 @@ export function Status() {
   const text = {
     idle: 'Getting ready…',
     loading: coach ? 'Your games are in. Looking for patterns first…' : 'Fetching games from chess.com…',
-    waiting: 'Rematch is already working in another tab. This one takes over when that stops.',
+    waiting: 'Rematch is working in your other tab.',
     running: loading ? `${p.firstDone} of your last ${FIRST_BATCH} games${left ? `, about ${plural(left, 'minute')} left` : ''}` : `${plural(p.done, 'game')} analysed. Older ones are still coming in.`,
     paused: `Paused after ${plural(p.done, 'game')}.`,
     done: p.done ? `All ${plural(p.done, `rated ${timeClass} game`)} analysed.` : `No rated ${timeClass} games found. Try another time control.`,
@@ -36,6 +36,7 @@ export function Status() {
         </select>
         {p.phase === 'running' && <button onClick={() => analyzer.pause()}>Pause</button>}
         {p.phase === 'paused' && <button onClick={() => analyzer.resume()}>Resume</button>}
+        {p.phase === 'waiting' && <button onClick={() => analyzer.resume()}>Continue here</button>}
         {p.phase === 'error' && <button onClick={() => analyzer.resume()}>Try again</button>}
       </div>
       {loading && <Tiles games={games ?? []} />}

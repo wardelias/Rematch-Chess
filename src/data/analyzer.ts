@@ -79,18 +79,17 @@ class Analyzer {
     this.progress = { ...IDLE, player, timeClass, phase: 'loading' }
     this.set({})
     const work = () => this.work(player, timeClass, run.signal)
-    // Two tabs analysing at once would do the same games twice.
-    const guarded = navigator.locks
-      ? navigator.locks.request('rematch-analysis', { ifAvailable: true }, async (lock) => {
-          if (lock) return work()
-          this.set({ phase: 'waiting' })
-          return navigator.locks.request('rematch-analysis', { signal: run.signal }, work)
-        })
-      : work()
+    // Two tabs analysing at once would do the same games twice, so the tab opened last takes over.
+    const guarded = navigator.locks ? navigator.locks.request('rematch-analysis', { steal: true }, work) : work()
     guarded.catch((e: unknown) => {
       if (run.signal.aborted) return
       run.abort()
       this.run = null
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        // Another tab took over. Coming back to this one takes it back.
+        this.set({ phase: 'waiting' })
+        return
+      }
       console.error(e)
       this.set({ phase: 'error', error: e instanceof ChessComError && e.message !== 'not-found' ? e.message : 'The analysis stopped unexpectedly. Your finished games are saved.' })
     })
@@ -270,3 +269,7 @@ class Analyzer {
 }
 
 export const analyzer = new Analyzer()
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && analyzer.get().phase === 'waiting') analyzer.resume()
+})

@@ -5,18 +5,40 @@ const API = 'https://api.chess.com/pub/player'
 
 export class ChessComError extends Error {}
 
+/** A connection that dies silently would otherwise keep the page waiting forever. */
+const ANSWER = 10_000
+const DOWNLOAD = 45_000
+
+/** Reads one address, giving up when the answer doesn't start or finish in time. */
+async function read<T>(url: string, signal?: AbortSignal): Promise<{ status: number; ok: boolean; data: T | null }> {
+  const own = new AbortController()
+  const stop = () => own.abort(signal?.reason)
+  signal?.throwIfAborted()
+  signal?.addEventListener('abort', stop)
+  let timer = setTimeout(() => own.abort(), ANSWER)
+  try {
+    const res = await fetch(url, { signal: own.signal })
+    clearTimeout(timer)
+    timer = setTimeout(() => own.abort(), DOWNLOAD)
+    return { status: res.status, ok: res.ok, data: res.ok ? ((await res.json()) as T) : null }
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    let res: Response
+    let res: { status: number; ok: boolean; data: T | null }
     try {
-      res = await fetch(url, { signal })
+      res = await read<T>(url, signal)
     } catch (e) {
       if (signal?.aborted) throw e
       // A refusal by chess.com's bot protection looks the same as being offline from here.
       if (attempt < 2) { await wait(1000 * 2 ** attempt, signal); continue }
       throw new ChessComError('Couldn\'t reach chess.com. Check your connection, turn off your VPN if you use one, and try again.')
     }
-    if (res.ok) return res.json() as Promise<T>
+    if (res.ok) return res.data as T
     if (res.status === 404 || res.status === 410) throw new ChessComError('not-found')
     if ((res.status === 429 || res.status >= 500) && attempt < 3) { await wait(2000 * 2 ** attempt, signal); continue }
     throw new ChessComError(res.status === 429
