@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Roster } from '../core/bosses.ts'
 import type { Progress } from '../core/review.ts'
 import type { UciEngine } from '../core/uci.ts'
+import { liveQuery } from 'dexie'
 import { db, type SavedPlay } from '../data/db.ts'
 import { startEngine } from '../data/engine-browser.ts'
 import { loadFollowed, loadProgress } from '../data/schedule.ts'
@@ -32,6 +33,16 @@ export const NO_TRAINING: Training = { progress: new Map(), followed: new Map(),
 export async function loadTraining(id: string): Promise<Training> {
   const [progress, followed, saved] = await Promise.all([loadProgress(id), loadFollowed(id), db.play.get(id)])
   return { progress, followed, roster: saved?.roster ?? [], play: saved ?? { player: id } }
+}
+
+/** XP, stars and training days, kept up to date as they change. Null while they load. */
+export function usePlay(id: string): SavedPlay | null {
+  const [play, setPlay] = useState<SavedPlay | null>(null)
+  useEffect(() => {
+    const sub = liveQuery(() => db.play.get(id)).subscribe({ next: (p) => setPlay(p ?? { player: id }), error: console.error })
+    return () => sub.unsubscribe()
+  }, [id])
+  return play
 }
 
 /** What this device knows about the player's training. Null while it loads. */

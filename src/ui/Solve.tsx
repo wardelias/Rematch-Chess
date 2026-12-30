@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Link } from 'wouter'
 import { LOST_CAUSE, RESCUED, RIGHT } from '../core/accept.ts'
+import type { BossKey } from '../core/bosses.ts'
 import type { Outcome } from '../core/review.ts'
 import { autoStep, type Step } from '../core/steps.ts'
 import type { Puzzle } from '../core/training.ts'
@@ -9,6 +10,7 @@ import type { UciEngine } from '../core/uci.ts'
 import { ARROW, Board, type BoardArrow } from './Board.tsx'
 import { Chance } from './Chance.tsx'
 import { dayAway, opponentName, plural, seconds, shortDate } from './format.ts'
+import { BOSS, Monster, OUCH, TAUNT } from './Monster.tsx'
 import { finished, makeJudge, playOn, still, toArrow, told, wait, type Played } from './moves.ts'
 import { canPlayOut, PlayOut } from './PlayOut.tsx'
 import { Rook, type Mood } from './Rook.tsx'
@@ -26,10 +28,14 @@ const STAGES = ['You played', 'Why it failed', 'Better move']
 const PRAISE = ['Yes!', 'Got it!', 'Nice find!', 'That\'s it!', 'Sharp!']
 
 /** One position to solve: find the move, see the reply when it's wrong, look back when it's done. */
-export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next = 'Next', inline }: {
+export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next = 'Next', inline, boss, combo = 0 }: {
   puzzle: Puzzle; lead: Lead | null; getEngine(): Promise<UciEngine>; onAnswer(o: Outcome): Promise<Date>; onNext(): void; next?: string
   /** The position was played out and the advantage kept. */
   onKept?(): void
+  /** The boss this position belongs to, and how many of its positions are left. */
+  boss?: { key: BossKey; left: number }
+  /** First-try answers in a row before this one. Raises the pitch of a right answer. */
+  combo?: number
   /** Part of a longer page, not a screen of its own. */
   inline?: boolean
 }) {
@@ -93,7 +99,8 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
   }
 
   const finish = (uci: string, chance: number, shown: boolean) => {
-    play(shown ? 'move' : 'right')
+    if (shown) play('move')
+    else play('right', Math.min(combo, 7))
     setStep({ at: 'right', uci, chance, shown })
     onAnswer(shown ? 'shown' : helped.current ? 'helped' : 'clean').then(setDue, console.error)
   }
@@ -153,18 +160,19 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
         if (tries) return ['ok', 'Go again.', habit ? `${you} There's a better move.` : `${TEASE[m.kind]}${m.spent !== null ? `, after ${seconds(m.spent)}` : ''}.`]
         if (habit) return ['ok', 'Find a better move.', `${you} You've played ${m.san} here ${habit.times} of ${habit.visits} times.`]
         if (lost) return ['ok', 'Save what you can.', `${you} It's not looking great. What hurts least?`]
-        return ['ok', inline ? 'Can you find the better move?' : 'Find a better move.', times > 1 ? `${you} You've slipped here in ${plural(times, 'game')}.` : you]
+        return ['ok', inline ? 'Can you find the better move?' : 'Find a better move.', times > 1 ? `${you} You've slipped here in ${plural(times, 'game')}.` : boss ? `${you} ${TAUNT[m.ply % TAUNT.length]}` : you]
       }
       case 'checking': return ['ok', `${capital(moveWords(tried!.move))}…`, 'Let\'s see the reply.']
       case 'wrong': {
         if (step.close) return ['ok', 'Good, not the best.', `You'd have a ${chance}% win chance. There's something stronger.`]
         const now = `Your win chance is now ${chance}%.`
-        return ['sad', reply ? replyWords(reply.move) : 'Not that one.', step.uci === m.uci ? `Same move as in the game. ${now}` : now]
+        return ['sad', `${boss ? 'Ha! ' : ''}${reply ? replyWords(reply.move) : 'Not that one.'}`, step.uci === m.uci ? `Same move as in the game. ${now}` : now]
       }
       case 'right': {
         const after = step.chance < RESCUED ? (lost ? 'Still in the fight.' : 'That holds on.') : habit ? 'Now do it in a real game.' : 'Game rescued.'
         if (step.shown) return ['ok', `It was ${moveWords(tried!.move)}.`, 'This one comes back tomorrow.']
-        return ['win', `${PRAISE[m.ply % PRAISE.length]} ${capital(moveWords(tried!.move))}.`, step.uci === best ? after : `That works too. ${after}`]
+        const cheer = boss ? OUCH[m.ply % OUCH.length] : PRAISE[m.ply % PRAISE.length]
+        return ['win', `${cheer} ${capital(moveWords(tried!.move))}.`, boss && !boss.left ? `${BOSS[boss.key].name} is beaten!` : step.uci === best ? after : `That works too. ${after}`]
       }
       case 'unclear': return ['ok', 'Skip this one.', 'A deeper look says your move was about as good as any.']
       case 'recap': {
@@ -198,7 +206,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
             : <>Move {Math.ceil(m.ply / 2)} against {opponentName(game!)}, {shortDate(game!.endTime)}. {answered && <Link href={`/game/${game!.id}/${m.ply}`}>See the full game</Link>}</>}
         </p>
         <div className="say">
-          <Rook key={mood} mood={mood} />
+          {boss ? <Monster key={mood} boss={boss.key} state={mood === 'win' ? (boss.left ? 'hurt' : 'beaten') : mood === 'sad' ? 'gloat' : undefined} /> : <Rook key={mood} mood={mood} />}
           <div className="bubble" aria-live="polite"><h2>{title}</h2><p>{text}</p></div>
         </div>
         {failed && <p className="problem" role="alert">The chess engine stopped, so only the best move can be checked. Refresh to restart it.</p>}

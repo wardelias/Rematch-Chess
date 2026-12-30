@@ -17,8 +17,13 @@ const BODY: Record<BossKey, React.ReactNode> = {
   outplayed: <path d="M60 16c30 0 44 16 44 38 0 14-8 20-8 30s12 14 12 24-10 10-16 4-10-4-14 2-12 6-18 0-14-6-18 0-14 4-18-2 8-14 8-28-16-14-16-30c0-22 14-38 44-38z" />,
 }
 
-/** A boss. `hurt` closes its eyes, `beaten` knocks it out. */
-export function Monster({ boss, state }: { boss: BossKey; state?: 'hurt' | 'beaten' | 'locked' }) {
+/** What they say when you hit them. */
+export const OUCH = ['Ouch!', 'Oof!', 'Hey!', 'Not fair!', 'Argh!']
+/** What they say at the start of a position. */
+export const TAUNT = ['I got you here before.', 'You know this one. Or do you?', 'I like this position.', 'Take your time. I have.', 'Go on, surprise me.']
+
+/** A boss. `hurt` closes its eyes, `beaten` knocks it out, `gloat` makes it jump for joy. */
+export function Monster({ boss, state }: { boss: BossKey; state?: 'hurt' | 'beaten' | 'locked' | 'gloat' }) {
   const shut = state === 'hurt' || state === 'beaten'
   return (
     <svg className="monster" data-state={state} viewBox="0 0 120 124" aria-hidden="true">
@@ -30,8 +35,9 @@ export function Monster({ boss, state }: { boss: BossKey; state?: 'hurt' | 'beat
             <circle cx="48" cy="60" r="4" className="rook-dark" /><circle cx="74" cy="60" r="4" className="rook-dark" />
             <path d="M34 44l18 6M88 44l-18 6" className="rook-line" />
           </>}
-      {boss === 'tactic' && <path d="M44 82h32l-6 10-10-6-10 6z" className="rook-dark" />}
-      {boss === 'outplayed' && <path d="M48 82q12-8 24 0" className="rook-line" />}
+      {state === 'gloat' && boss !== 'endgame' && <path d="M44 80q16 18 32 0z" className="rook-dark" />}
+      {boss === 'tactic' && state !== 'gloat' && <path d="M44 82h32l-6 10-10-6-10 6z" className="rook-dark" />}
+      {boss === 'outplayed' && state !== 'gloat' && <path d="M48 82q12-8 24 0" className="rook-line" />}
     </svg>
   )
 }

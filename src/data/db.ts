@@ -64,8 +64,8 @@ export interface SavedPlay {
   /** Days with training, as `2026-12-30`. */
   days?: string[]
   bestCombo?: number
-  /** Most stars earned in one set, by set. */
-  stars?: Record<string, number>
+  /** All stars earned so far. */
+  stars?: number
 }
 
 export const db = new Dexie('rematch') as Dexie & {

@@ -1,7 +1,7 @@
 import { buildBosses, type BossKey } from '../core/bosses.ts'
 import { isCurrent, topHabits, type CoachData } from '../core/habits.ts'
 import { openingScores } from '../core/history.ts'
-import { allPuzzles, habitPuzzles, pickSet, puzzlesFor, todaysFive, type Puzzle } from '../core/training.ts'
+import { allPuzzles, habitPuzzles, pickSet, puzzlesFor, todaysFive, unsolved, type Puzzle } from '../core/training.ts'
 import { openingSet, openingTrouble } from '../core/trouble.ts'
 import type { GameSummary, TimeClass } from '../core/types.ts'
 import type { Training } from './hooks.ts'
@@ -19,6 +19,8 @@ export interface TrainingSet {
   all: Puzzle[]
   round: Puzzle[]
   boss?: BossKey
+  /** Positions still to solve when the set began. */
+  left: number
 }
 
 interface Source { games: GameSummary[]; coach: CoachData | null; timeClass: TimeClass; training: Training }
@@ -26,23 +28,24 @@ interface Source { games: GameSummary[]; coach: CoachData | null; timeClass: Tim
 /** Turns the last part of a `/train/...` address into positions to play. */
 export function findSet(set: string | null, { games, coach, timeClass, training: { progress, roster } }: Source): TrainingSet {
   const habits = coach?.habits ?? []
-  const finish = (kind: TrainingSet['kind'], title: string, all: Puzzle[], boss?: BossKey): TrainingSet => ({ kind, title, all, round: pickSet(all, progress), boss })
+  const count = (all: Puzzle[]) => unsolved(all, progress).length
+  const finish = (kind: TrainingSet['kind'], title: string, all: Puzzle[], boss?: BossKey): TrainingSet => ({ kind, title, all, round: pickSet(all, progress), boss, left: count(all) })
   if (!set) {
     const blunders = allPuzzles(games)
-    return { kind: 'today', title: 'Today\'s 5', all: blunders, round: todaysFive(habitPuzzles(habits.filter(isCurrent)), blunders, progress, Date.now()) }
+    return { kind: 'today', title: 'Today\'s 5', all: blunders, round: todaysFive(habitPuzzles(habits.filter(isCurrent)), blunders, progress, Date.now()), left: count(blunders) }
   }
   if (set.startsWith('habit')) {
     const top = topHabits(habits)
     const all = habitPuzzles(top.some((h) => habitPuzzles([h], set).length) ? top : habits, set)
     // Opened from one habit: start there, solved or not, then the ones still to do.
     const rest = pickSet(set === 'habits' ? all : all.slice(1), progress)
-    return { kind: 'habits', title: 'Your habits', all, round: set === 'habits' ? rest : [all[0], ...rest].filter(Boolean).slice(0, 5) }
+    return { kind: 'habits', title: 'Your habits', all, round: set === 'habits' ? rest : [all[0], ...rest].filter(Boolean).slice(0, 5), left: count(all) }
   }
   if (set.startsWith('opening-')) {
     const row = openingScores(coach?.history ?? [], timeClass).find((o) => openingSet(o) === set)
     const all = row ? openingTrouble(row, habits, games) : []
     const left = pickSet(all, progress)
-    return { kind: 'opening', title: row?.name ?? 'Opening', all, round: left.length ? left : all }
+    return { kind: 'opening', title: row?.name ?? 'Opening', all, round: left.length ? left : all, left: count(all) }
   }
   if (set.startsWith('boss-')) {
     const key = set.slice(5) as BossKey
@@ -51,5 +54,5 @@ export function findSet(set: string | null, { games, coach, timeClass, training:
   }
   if (CAUSE[set]) return finish('cause', CAUSE[set], puzzlesFor(games, set))
   const one = puzzlesFor(games, set)
-  return { kind: 'one', title: 'One position', all: one, round: one }
+  return { kind: 'one', title: 'One position', all: one, round: one, left: count(one) }
 }

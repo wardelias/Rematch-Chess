@@ -17,7 +17,8 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 - **Play it out.** After a solved position, play five moves against the engine without losing more than 10 points of win chance.
 - **Did it work?** Each visit fetches your new games and looks for those positions. A habit you've trained is "Not seen yet", "Still there", "Improving" or "Broken" (a good move in the last three real games that got there), with a before and after count and links to the games.
 - **Openings by color**, with your score and games in each. Tap one to see where it goes wrong and practise the better line.
-- **Bosses.** Your losses grouped by what decided them, to beat one position at a time.
+- **Bosses.** Your losses grouped by what decided them. Every position you solve takes a bite out of the boss, and beating one unlocks the next.
+- **XP, levels, stars and combos** for training, and a streak with one free rest day a week.
 - **Where the points go**: thrown wins, long games and games after a loss, next to your opponents' numbers from the same games.
 - **Sample sizes everywhere.** Anything with fewer than 10 games behind it is marked "early sign" and never becomes the headline.
 

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Link } from 'wouter'
+import { levelOf, nextCombo, starsFor, XP, xpFor } from '../core/levels.ts'
 import type { Outcome } from '../core/review.ts'
 import { playable, unsolved, type Puzzle } from '../core/training.ts'
-import { follow, loadProgress, record, updatePlay } from '../data/schedule.ts'
+import { award, follow, loadProgress, record, updatePlay } from '../data/schedule.ts'
 import { ARROW, Board } from './Board.tsx'
-import { loadTraining, NO_TRAINING, useEngine } from './hooks.ts'
+import { loadTraining, NO_TRAINING, useEngine, usePlay } from './hooks.ts'
+import { Stars, Xp } from './Level.tsx'
 import { Monster } from './Monster.tsx'
 import { toArrow } from './moves.ts'
 import { usePlayer, useProgress } from './player.tsx'
@@ -91,13 +93,23 @@ function Session({ round: { set, leads }, again }: { round: Round; again(): void
   const puzzles = set.round
   const [index, setIndex] = useState(0)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
+  const [combo, setCombo] = useState(0)
+  const [won, setWon] = useState<number[]>([])
   const getEngine = useEngine()
   useEffect(() => { window.scrollTo(0, 0) }, [index])
 
-  if (index >= puzzles.length) return <Summary set={set} outcomes={outcomes} again={again} />
+  const gain = (xp: number, inARow = 0) => {
+    if (xp) setWon((all) => [...all, xp])
+    award(id, { xp, combo: inARow }).catch(console.error)
+  }
+  if (index >= puzzles.length) return <Summary set={set} outcomes={outcomes} won={won.reduce((a, b) => a + b, 0)} again={again} />
   const puzzle = puzzles[index]
+  const left = set.left - outcomes.filter(solvedIt).length
   const answer = async (o: Outcome) => {
     setOutcomes((all) => [...all, o])
+    const next = nextCombo(combo, o)
+    setCombo(next)
+    if (o !== 'skipped') gain(xpFor(o, next) + (set.boss && solvedIt(o) && left === 1 ? XP.boss : 0), next)
     // From here on, real games show whether the habit is gone.
     if (puzzle.habit && o !== 'skipped') await follow(id, puzzle.habit.id)
     return record(id, puzzle.key, o)
@@ -106,11 +118,25 @@ function Session({ round: { set, leads }, again }: { round: Round; again(): void
     <div className="train">
       <header className="train-head">
         <h1>{set.title}</h1>
-        <Dots total={puzzles.length} now={index} outcomes={outcomes} />
+        {set.boss ? <Health left={left} total={playableCount(set)} /> : <Dots total={puzzles.length} now={index} outcomes={outcomes} />}
+        {combo > 1 && <span key={combo} className="combo" role="status" aria-label={`${combo} in a row`}>×{combo}</span>}
+        {won.length > 0 && <span key={won.length} className="gain" aria-hidden="true">+{won.at(-1)} XP</span>}
         <Mute />
       </header>
-      <Solve key={puzzle.key} puzzle={puzzle} lead={leads[index]} getEngine={getEngine} onAnswer={answer}
+      <Solve key={puzzle.key} puzzle={puzzle} lead={leads[index]} getEngine={getEngine} onAnswer={answer} combo={combo}
+        boss={set.boss && { key: set.boss, left }} onKept={() => gain(XP.playedOut)}
         onNext={() => setIndex(index + 1)} next={index === puzzles.length - 1 ? 'Finish' : 'Next'} />
+    </div>
+  )
+}
+
+/** A boss is as big as what's left to solve plus what's solved already. */
+const playableCount = (set: TrainingSet) => Math.max(set.left, set.all.length)
+
+function Health({ left, total }: { left: number; total: number }) {
+  return (
+    <div className="health" role="img" aria-label={`Boss health: ${left} of ${total}`}>
+      {Array.from({ length: total }, (_, i) => <i key={i} data-on={i < left || undefined} />)}
     </div>
   )
 }
@@ -141,12 +167,17 @@ export function Mute() {
 
 const RESULT: Record<Outcome, string> = { clean: 'First try', helped: 'Solved', shown: 'Comes back', skipped: 'Skipped' }
 
-function Summary({ set, outcomes, again }: { set: TrainingSet; outcomes: Outcome[]; again(): void }) {
+function Summary({ set, outcomes, won, again }: { set: TrainingSet; outcomes: Outcome[]; won: number; again(): void }) {
   const { id } = usePlayer()
   const { kind, round, all, boss } = set
   const [left, setLeft] = useState<{ left: number; total: number } | null>(null)
   const solved = outcomes.filter(solvedIt).length
   const missed = outcomes.filter((o) => o === 'shown').length
+  const saved = usePlay(id)
+  const stars = starsFor(outcomes)
+  const levelUp = saved?.xp !== undefined && won > 0 && levelOf(saved.xp).level > levelOf(saved.xp - won).level
+  useEffect(() => { if (stars) award(id, { stars }).catch(console.error) }, [id, stars])
+  useEffect(() => { if (levelUp) play('level') }, [levelUp])
   useEffect(() => {
     if (solved) play('done')
     void loadProgress(id).then((p) => setLeft({ left: unsolved(all, p).length, total: playable(all, p).length }), console.error)
@@ -161,6 +192,11 @@ function Summary({ set, outcomes, again }: { set: TrainingSet; outcomes: Outcome
         {boss ? <Monster boss={boss} state={beaten ? 'beaten' : solved ? 'hurt' : undefined} /> : <Rook mood={solved > round.length / 2 ? 'win' : 'ok'} />}
         <div><h1>{title}</h1><p>{text}</p></div>
       </div>
+      <div className="earned">
+        <Stars count={stars} />
+        {won > 0 && <p><strong>+{won} XP</strong>{levelUp && <span className="badge" data-status="improving">Level up!</span>}</p>}
+        {saved && <Xp xp={saved.xp ?? 0} />}
+      </div>
       {left && left.total > 0 && kind !== 'today' && kind !== 'one' && (
         <div className="left">
           <p><strong>{set.title}</strong> <span>{left.left ? `${left.left} of ${left.total} left` : 'All solved'}</span></p>
@@ -171,8 +207,7 @@ function Summary({ set, outcomes, again }: { set: TrainingSet; outcomes: Outcome
         {round.map((p, i) => <li key={p.key}><Replay puzzle={p} label={`Position ${i + 1}, ${RESULT[outcomes[i]]}.`} state={solvedIt(outcomes[i]) ? 'solved' : outcomes[i] === 'shown' ? 'missed' : undefined}>{RESULT[outcomes[i]]}</Replay></li>)}
       </ul>
       <div className="acts">
-        {boss ? <Link href="/bosses" className="button primary">See the bosses</Link> : <button className="primary" onClick={again}>{kind === 'today' ? 'Five more' : 'Next set'}</button>}
-        {boss && !beaten && <button onClick={again}>Fight on</button>}
+        {beaten ? <Link href="/bosses" className="button primary">See the bosses</Link> : <button className="primary" onClick={again}>{boss ? 'Fight on' : kind === 'today' ? 'Five more' : 'Next set'}</button>}
         <Link href="/" className="button">Back to Coach</Link>
       </div>
     </div>

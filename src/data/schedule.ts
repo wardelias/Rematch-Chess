@@ -1,3 +1,4 @@
+import { dayKey } from '../core/levels.ts'
 import { review, type Outcome, type Progress } from '../core/review.ts'
 import { db, type SavedCard, type SavedPlay } from './db.ts'
 
@@ -39,3 +40,11 @@ export function updatePlay(player: string, change: (p: SavedPlay) => Partial<Sav
     return next
   })
 }
+
+/** Adds what training earned. Every answer counts as a training day, right or wrong. */
+export const award = (player: string, won: { xp?: number; stars?: number; combo?: number }, now = new Date()) => updatePlay(player, (p) => ({
+  xp: (p.xp ?? 0) + (won.xp ?? 0),
+  stars: (p.stars ?? 0) + (won.stars ?? 0),
+  bestCombo: Math.max(p.bestCombo ?? 0, won.combo ?? 0),
+  days: [...new Set([...(p.days ?? []), dayKey(now)])],
+}))

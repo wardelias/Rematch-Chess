@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { beforeAfter, trackHabits, type HabitStatus, type Tracked, type Visit } from '../core/habits.ts'
+import { XP } from '../core/levels.ts'
 import { EARLY_SIGN } from '../core/report.ts'
 import { habitSet } from '../core/training.ts'
 import { updatePlay } from '../data/schedule.ts'
@@ -106,7 +107,7 @@ export function Cheer({ training }: { training: Training }) {
     play('done')
     seen.current.add(h.id)
     redraw((n) => n + 1)
-    void updatePlay(id, (p) => ({ cheered: [...new Set([...(p.cheered ?? []), h.id])] })).catch(console.error)
+    void updatePlay(id, (p) => ({ cheered: [...new Set([...(p.cheered ?? []), h.id])], xp: (p.xp ?? 0) + XP.habit })).catch(console.error)
   }
   return (
     <div className="cheer" role="status">
@@ -115,7 +116,7 @@ export function Cheer({ training }: { training: Training }) {
       <div>
         <h2>Habit broken!</h2>
         <p>You found a better move than <b>{h.mistake.san}</b> in your last 3 real games that got there. It was {before.times} of {before.visits} times before training, and {after.times} of {after.visits} since.</p>
-        <button onClick={thanks}>Nice!</button>
+        <button onClick={thanks}>Nice! +{XP.habit} XP</button>
       </div>
     </div>
   )

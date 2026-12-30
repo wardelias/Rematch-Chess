@@ -3,15 +3,17 @@ import { Link } from 'wouter'
 import { RESCUED } from '../core/accept.ts'
 import { topHabits } from '../core/habits.ts'
 import { findLeaks, openingScores, type OpeningScore } from '../core/history.ts'
+import { xpFor } from '../core/levels.ts'
 import { buildReport, EARLY_SIGN, type Report } from '../core/report.ts'
 import { habitHeadline } from '../core/story.ts'
 import { allPuzzles, costliest, puzzlesFor, unsolved, type Puzzle } from '../core/training.ts'
 import { openingSet } from '../core/trouble.ts'
-import { record } from '../data/schedule.ts'
+import { award, record } from '../data/schedule.ts'
 import { Details } from './Details.tsx'
 import { dateRange, percent, plural } from './format.ts'
 import { Cheer, Habits } from './Habits.tsx'
 import { useEngine, useTraining, type Training } from './hooks.ts'
+import { Level } from './Level.tsx'
 import { usePlayer } from './player.tsx'
 import { Rook } from './Rook.tsx'
 import { Share } from './Share.tsx'
@@ -49,6 +51,7 @@ export function Coach() {
         </div>
       )}
       <Status />
+      <Level id={id} />
       <Habits training={training} />
       {training && report.games > 0 && <Costliest report={report} training={training} headline={lead !== null} />}
       <div className="two">
@@ -82,7 +85,10 @@ function Costliest({ report, training, headline }: { report: Report; training: T
     <section>
       <h2>{verdict.firm && headline ? verdict.title : 'Your costliest blunder'}</h2>
       {verdict.firm && headline && <p className="lead">{verdict.detail}</p>}
-      <Solve key={puzzle.key} puzzle={puzzle} lead={null} getEngine={getEngine} inline onAnswer={(o) => record(id, puzzle.key, o)} next="Another one"
+      <Solve key={puzzle.key} puzzle={puzzle} lead={null} getEngine={getEngine} inline onAnswer={(o) => {
+        if (o !== 'skipped') award(id, { xp: xpFor(o, 1) }).catch(console.error)
+        return record(id, puzzle.key, o)
+      }} next="Another one"
         onNext={() => { done.current.add(puzzle.key); setPuzzle(pick()) }} />
     </section>
   )
