@@ -2,6 +2,8 @@
 
 Find out why you lose at chess. Enter a chess.com username, and Rematch finds the move that decided each loss, tells you what those moves have in common, and turns them into training.
 
+**[Open Rematch](https://rematch-chess-rho.vercel.app)**, or go straight to [the sample player](https://rematch-chess-rho.vercel.app/#/sample).
+
 ![The report for the sample player: "You lose because you play too fast", with ranked causes below](docs/report.png)
 
 Rematch isn't affiliated with or endorsed by Chess.com.
