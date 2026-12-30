@@ -1,0 +1,112 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
+import { ANALYSIS_VERSION } from '../core/analyze.ts'
+import { analyzer } from '../data/analyzer.ts'
+import { ChessComError, findPlayer } from '../data/chesscom.ts'
+import { db, gameKey } from '../data/db.ts'
+
+export interface PlayerData {
+  /** Also the storage key for training progress. */
+  id: string
+  name: string
+  sample: boolean
+  timeClass: TimeClass
+  /** Null while loading. Newest first. */
+  games: GameSummary[] | null
+  error: string | null
+  setTimeClass(tc: TimeClass): void
+  detail(id: string): Promise<GameDetail | null>
+}
+
+const Context = createContext<PlayerData | null>(null)
+export const usePlayer = () => useContext(Context)!
+export const useProgress = () => useSyncExternalStore(analyzer.subscribe, analyzer.get)
+
+export function PlayerProvider({ id, children }: { id: string; children: ReactNode }) {
+  const [player, setPlayer] = useState<{ name: string; timeClass: TimeClass } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const timeClass = player?.timeClass ?? 'rapid'
+
+  useEffect(() => {
+    const abort = new AbortController()
+    void (async () => {
+      try {
+        const saved = await db.players.get(id)
+        // A shared link can open a player this device hasn't seen yet.
+        const name = saved?.name ?? (await findPlayer(id, abort.signal))
+        const next = { name, timeClass: saved?.timeClass ?? 'rapid' as const }
+        await db.players.put({ key: id, ...next, openedAt: Date.now() })
+        if (!abort.signal.aborted) setPlayer(next)
+      } catch (e) {
+        if (!abort.signal.aborted) setError(e instanceof ChessComError ? e.message : 'This browser is blocking local storage, which Rematch needs to save your results.')
+      }
+    })()
+    return () => abort.abort()
+  }, [id])
+
+  const known = player !== null
+  useEffect(() => {
+    if (!known) return
+    analyzer.start(id, timeClass)
+    return () => analyzer.stop()
+  }, [id, known, timeClass])
+
+  const games = useSavedGames(id, timeClass)
+  const value = useMemo<PlayerData>(() => ({
+    id, name: player?.name ?? id, sample: false, timeClass, games, error,
+    setTimeClass(tc) {
+      void db.players.update(id, { timeClass: tc })
+      setPlayer((p) => p && { ...p, timeClass: tc })
+    },
+    detail: async (g) => (await db.details.get(gameKey(id, g)))?.detail ?? null,
+  }), [id, player, timeClass, games, error])
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
+/** Rereads saved games as the analyzer finishes them, at most about once a second. */
+function useSavedGames(id: string, timeClass: TimeClass) {
+  const { done, phase } = useProgress()
+  const [state, setState] = useState<{ of: string; games: GameSummary[] } | null>(null)
+  const next = useRef(0)
+  const of = `${id}|${timeClass}`
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(async () => {
+      const started = performance.now()
+      const rows = await db.games.where('player').equals(id).toArray()
+      // Large histories take longer to read, so leave proportionally longer gaps.
+      next.current = performance.now() + Math.max(900, 15 * (performance.now() - started))
+      if (!live) return
+      const games = rows.map((r) => r.summary).filter((g) => g.timeClass === timeClass && g.version === ANALYSIS_VERSION)
+      setState({ of, games: games.sort((a, b) => b.endTime - a.endTime) })
+    }, Math.max(0, next.current - performance.now()))
+    return () => { live = false; clearTimeout(t) }
+  }, [id, timeClass, of, done, phase])
+  return state?.of === of ? state.games : null
+}
+
+type Sample = { name: string; games: GameSummary[] }
+let sampleGames: Promise<Sample> | null = null
+let sampleDetails: Promise<Map<string, GameDetail>> | null = null
+const load = async <T,>(file: string): Promise<T> => {
+  const res = await fetch(`${import.meta.env.BASE_URL}sample/${file}`)
+  if (!res.ok) throw new Error(`${res.status} loading ${file}`)
+  return res.json()
+}
+/** Also called when the pointer reaches the sample button, so the page opens at once. */
+export const loadSample = () => (sampleGames ??= load<Sample>('games.json').catch((e) => { sampleGames = null; throw e }))
+
+export function SampleProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<Sample | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { loadSample().then(setData, () => setError('The sample games didn\'t load. Refresh the page to try again.')) }, [])
+  const value = useMemo<PlayerData>(() => ({
+    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, error,
+    setTimeClass() {},
+    async detail(id) {
+      sampleDetails ??= load<GameDetail[]>('details.json').then((d) => new Map(d.map((x) => [x.id, x])))
+      return (await sampleDetails).get(id) ?? null
+    },
+  }), [data, error])
+  return <Context.Provider value={value}>{error && <p className="problem" role="alert">{error}</p>}{children}</Context.Provider>
+}
