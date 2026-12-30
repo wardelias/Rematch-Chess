@@ -21,6 +21,8 @@ export interface PlayerData {
   coach: CoachData | null
   /** Words for the habits, written by the AI coach. Null while there are none. */
   words: Coaching | null
+  /** The AI coach is writing right now. */
+  writing: boolean
   error: string | null
   setTimeClass(tc: TimeClass): void
   detail(id: string): Promise<GameDetail | null>
@@ -61,32 +63,35 @@ export function PlayerProvider({ id, children }: { id: string; children: ReactNo
 
   const games = useSavedGames(id, timeClass)
   const { coach, settled } = useProgress()
-  const words = useWords(id, settled ? coach : null)
+  const { words, writing } = useWords(id, settled ? coach : null)
   const value = useMemo<PlayerData>(() => ({
-    id, name: player?.name ?? id, sample: false, timeClass, games, coach, words, error,
+    id, name: player?.name ?? id, sample: false, timeClass, games, coach, words, writing, error,
     setTimeClass(tc) {
       void db.players.update(id, { timeClass: tc })
       setPlayer((p) => p && { ...p, timeClass: tc })
     },
     detail: async (g) => (await db.details.get(gameKey(id, g)))?.detail ?? null,
-  }), [id, player, timeClass, games, coach, words, error])
+  }), [id, player, timeClass, games, coach, words, writing, error])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
 /** Shows saved words at once and asks for new ones once the habits to work on first are known. */
 function useWords(id: string, settled: CoachData | null) {
   const [words, setWords] = useState<Coaching | null>(null)
+  const [writing, setWriting] = useState(false)
   useEffect(() => { loadWords(id).then(setWords, () => {}) }, [id])
   const ready = settled !== null
   useEffect(() => {
     if (!ready) return
     const abort = new AbortController()
     // Without an answer the app's own text stays, so there's nothing to report.
-    fetchWords(id, topHabits(settled.habits), abort.signal).then((w) => { if (w && !abort.signal.aborted) setWords(w) }, () => {})
-    return () => abort.abort()
+    fetchWords(id, topHabits(settled.habits), abort.signal, () => { if (!abort.signal.aborted) setWriting(true) })
+      .then((w) => { if (w && !abort.signal.aborted) setWords(w) }, () => {})
+      .finally(() => { if (!abort.signal.aborted) setWriting(false) })
+    return () => { abort.abort(); setWriting(false) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, ready])
-  return words
+  return { words, writing }
 }
 
 /** Rereads saved games as the analyzer finishes them, at most about once a second. */
@@ -130,7 +135,7 @@ export function SampleProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { loadSample().then(setData, () => setError('The sample games didn\'t load. Refresh the page to try again.')) }, [])
   const value = useMemo<PlayerData>(() => ({
-    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, coach: data?.coach ?? null, words: data?.words ?? null, error,
+    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, coach: data?.coach ?? null, words: data?.words ?? null, writing: false, error,
     setTimeClass() {},
     async detail(id) {
       sampleDetails ??= load<GameDetail[]>('details.json').then((d) => new Map(d.map((x) => [x.id, x])))

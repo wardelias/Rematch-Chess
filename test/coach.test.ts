@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { checkDay, checkWords, findingOf, planDay, planSteps, readFinding, templateDay, templateWords, weekPlan, wordsFor, type Finding, type Words } from '../src/core/coach.ts'
 import type { CoachData, Habit } from '../src/core/habits.ts'
 import { topHabits } from '../src/core/habits.ts'
+import { mayAsk } from '../src/core/coach.ts'
 import { buildPrompt, EXAMPLES, cost, handleCoach, REPORTS_PER_VISITOR, WORST, type Draft, type Setup, type Store } from '../src/server/coach.ts'
 import sample from '../public/sample/coach.json'
 import sampleWords from '../public/sample/words.json'
@@ -260,5 +261,22 @@ describe('words in the app', () => {
     expect(planDay('2026-12-24', now)).toBe(6)
     expect(planDay('2026-12-23', now)).toBeNull()
     expect(planDay(undefined, now)).toBeNull()
+  })
+})
+
+describe('asking for words again', () => {
+  const now = 1e12, minutes = (n: number) => now - n * 60_000
+  const coaching = { words: {}, of: [], plan: [] }
+  it('asks on the first visit, and once a day after an answer', () => {
+    expect(mayAsk(undefined, now)).toBe(true)
+    expect(mayAsk({ asked: minutes(60), coaching }, now)).toBe(false)
+    expect(mayAsk({ asked: minutes(24 * 60), coaching }, now)).toBe(true)
+  })
+  it('doesn\'t lose the day to a try that brought nothing', () => {
+    // Saved by an older version, while the AI was off or the page was closed too early.
+    expect(mayAsk({ asked: minutes(1), coaching: null }, now)).toBe(true)
+    expect(mayAsk({ asked: 0, failed: minutes(5), coaching: null }, now)).toBe(false)
+    expect(mayAsk({ asked: 0, failed: minutes(10), coaching: null }, now)).toBe(true)
+    expect(mayAsk({ asked: minutes(60), failed: minutes(30), coaching }, now)).toBe(false)
   })
 })

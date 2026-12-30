@@ -243,6 +243,14 @@ export function checkDay(step: PlanStep, f: Finding | undefined, day: PlanDay): 
   return (['title', 'text'] as const).flatMap((k) => unproven(day[k], facts, numbers).map((p) => `${k} ${p}`))
 }
 
+/** New words come at most once a day. After a no from the server, a few minutes are enough. */
+const AGAIN = 24 * 60 * 60 * 1000
+const RETRY = 10 * 60 * 1000
+
+/** A try that brought no words never costs the player their day, so closing the page early is fine. */
+export const mayAsk = (saved: { asked: number; failed?: number; coaching: Coaching | null } | undefined, now: number) =>
+  !saved || (now - (saved.failed ?? 0) >= RETRY && (!saved.coaching || now - saved.asked >= AGAIN))
+
 /** The words without the AI. */
 export const templateWords = (h: Habit): Words => ({
   title: h.free ? `The free ${h.free}` : h.opening,

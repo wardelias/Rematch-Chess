@@ -24,7 +24,7 @@ const GAMES = 8
 const STATUS: Record<HabitStatus, string> = { unseen: 'Not seen yet', still: 'Still there', improving: 'Improving', broken: 'Broken' }
 
 export function Habits({ training }: { training: Training | null }) {
-  const { coach, sample } = usePlayer()
+  const { coach, sample, words, writing } = usePlayer()
   const { now, leaving } = useMemo(() => trackHabits(coach?.habits ?? [], training?.followed ?? new Map()), [coach, training])
   if (!coach?.scanned.games) return null
   const { checking, scanned } = coach
@@ -39,6 +39,8 @@ export function Habits({ training }: { training: Training | null }) {
         {checking && !sample && <p className="basis" role="status">{checking.total ? `Checking your repeated moves with the engine: ${checking.done} of ${checking.total}.` : 'Looking for moves you repeat…'}</p>}
         {now.length > 0 ? (
           <>
+            {writing ? <p className="basis" role="status" data-by="ai">Claude is writing your coaching. This takes about half a minute.</p>
+              : now.some((t) => wordsFor(t.habit, words).ai) && <p className="basis" data-by="ai">Claude wrote the words, here and in training. The moves and numbers come from Stockfish and your games.</p>}
             <ul className="cards">{now.map((t) => <HabitCard key={t.habit.id} tracked={t} />)}</ul>
             {left > 0 && <Link href="/train/habits" className="button wide">{left === 1 ? 'Fix this habit' : `Fix ${left === now.length ? `all ${left}` : `the other ${left}`}`}</Link>}
           </>

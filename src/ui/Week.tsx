@@ -40,7 +40,7 @@ export function Week({ habits }: { habits: Habit[] }) {
           )
         })}
       </ol>
-      {days.some((d) => d.ai) && <p className="basis">Claude wrote these words. The moves and numbers come from Stockfish and your games.</p>}
+      {days.some((d) => d.ai) && <p className="basis">Claude wrote this plan from your repeated moves.</p>}
     </section>
   )
 }

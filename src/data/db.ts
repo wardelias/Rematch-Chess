@@ -70,10 +70,13 @@ export interface SavedPlay {
   /** The day the current week plan began. */
   planFrom?: string
 }
-/** Coaching words from the server, and when they were last asked for. */
+/** Coaching words from the server. */
 export interface SavedWords {
   player: string
+  /** When the words arrived. Older rows without words hold the time of a try that brought nothing. */
   asked: number
+  /** When the server last said no. */
+  failed?: number
   coaching: Coaching | null
 }
 
