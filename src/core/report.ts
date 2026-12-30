@@ -99,7 +99,7 @@ const WHAT: Record<Exclude<What, 'none'>, { title: string; verdict: string; mean
 const HOW: Record<Exclude<How, 'none'>, { title: string; verdict: string; meaning: string; fix: string }> = {
   rushed: {
     title: 'Rushed',
-    verdict: 'You lose because you play too fast',
+    verdict: 'Your costliest blunders are quick ones',
     meaning: 'The deciding blunder was played in 5 seconds or less, with over half the clock left.',
     fix: 'Once the opening is over, take 10 seconds whenever a piece can be captured on either side.',
   },

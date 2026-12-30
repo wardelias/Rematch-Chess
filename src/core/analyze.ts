@@ -29,6 +29,8 @@ export const FAST_LIMIT: Limit = { depth: 12, nodes: 600_000 }
 
 export interface Evaluator {
   evaluate(fen: string, limit: Limit): Promise<Evaluation>
+  /** Clears what the engine remembers from earlier positions. */
+  newGame?(): Promise<void>
 }
 
 export interface ParsedGame {

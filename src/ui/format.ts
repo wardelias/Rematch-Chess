@@ -26,3 +26,10 @@ export const severity = (m: Mistake) => {
   const drop = m.before - m.after
   return drop >= 19.95 ? 'blunder' : drop >= 9.95 ? 'mistake' : 'slip'
 }
+
+/** "tomorrow", "in 3 days". */
+export function dayAway(d: Date): string {
+  const days = Math.max(0, Math.round((d.getTime() - new Date().setHours(0, 0, 0, 0)) / 86_400_000))
+  return days < 1 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
+}
+export const percent = (n: number) => `${Math.round(n)}%`

@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Link, Route, Router, Switch, useLocation } from 'wouter'
 import { useHashLocation } from 'wouter/use-hash-location'
+import { Bosses } from './Bosses.tsx'
+import { Coach } from './Coach.tsx'
+import { Games } from './Games.tsx'
 import { Home } from './Home.tsx'
 import { PlayerProvider, SampleProvider, usePlayer } from './player.tsx'
-import { AnalysisStatus } from './AnalysisStatus.tsx'
-import { Report } from './Report.tsx'
-import { Games } from './Games.tsx'
+import { Rook } from './Rook.tsx'
 
-// The board library is only needed once a game or puzzle is open.
+const Opening = lazy(() => import('./Opening.tsx'))
 const Review = lazy(() => import('./Review.tsx'))
 const Train = lazy(() => import('./Train.tsx'))
 
@@ -26,18 +27,19 @@ export function App() {
 }
 
 const TABS = [
-  { href: '/', label: 'Coach', on: (p: string) => p === '/', icon: 'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 5v-5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z' },
-  { href: '/train', label: 'Play', on: (p: string) => p.startsWith('/train'), icon: 'M6 3h3v3h2V3h2v3h2V3h3v7l-2 2v5l2 2v2H6v-2l2-2v-5l-2-2z' },
-  { href: '/bosses', label: 'Bosses', on: (p: string) => p === '/bosses', icon: 'M4 3l5 4h6l5-4v11a8 8 0 0 1-16 0zM8 11v3h3zm8 0v3h-3z' },
+  { href: '/', label: 'Coach', on: (p: string) => p === '/' || p.startsWith('/opening'), icon: 'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 5v-5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z' },
+  { href: '/train', label: 'Play', on: (p: string) => p.startsWith('/train') && !p.startsWith('/train/boss'), icon: 'M6 3h3v3h2V3h2v3h2V3h3v7l-2 2v5l2 2v2H6v-2l2-2v-5l-2-2z' },
+  { href: '/bosses', label: 'Bosses', on: (p: string) => p === '/bosses' || p.startsWith('/train/boss'), icon: 'M4 3l5 4h6l5-4v11a8 8 0 0 1-16 0zM8 11v3h3zm8 0v3h-3z' },
   { href: '/games', label: 'Games', on: (p: string) => p.startsWith('/game'), icon: 'M3 3h8v8H3zm10 10h8v8h-8zM13 3h8v8h-8zM3 13h8v8H3z' },
 ]
 
 function Shell() {
-  const { name, sample, games, error } = usePlayer()
+  const { name, games, coach, error } = usePlayer()
   const [path] = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [path])
+  if (error) return <Failed text={error} />
   // The board needs the room on these screens, so nothing sits above it.
-  const board = path.startsWith('/train') || path.startsWith('/game/')
+  const board = /^\/(train|game|opening)\//.test(path) || path === '/train'
   return (
     <>
       <nav className="nav" aria-label={`${name}'s pages`}>
@@ -50,17 +52,15 @@ function Shell() {
       </nav>
       {!board && <header className="top"><Link href="~/" className="wordmark">Rematch</Link></header>}
       <main>
-        {sample
-          ? path === '/' && <p className="status">Sample player: <strong>{name}</strong>. <Link href="~/">Analyse your own games</Link></p>
-          : (!board || error) && <AnalysisStatus />}
-        {error ? null : games === null ? <p className="quiet">Loading games…</p> : (
+        {games === null && !coach ? <p className="quiet">Loading games…</p> : (
           <Suspense fallback={<p className="quiet">Setting up the board…</p>}>
             <Switch>
-              <Route path="/" component={Report} />
-              <Route path="/bosses" component={Report} />
+              <Route path="/" component={Coach} />
+              <Route path="/opening/:set">{(p) => <Opening key={p.set} set={p.set} />}</Route>
+              <Route path="/bosses" component={Bosses} />
               <Route path="/games" component={Games} />
-              <Route path="/game/:id/:ply?">{(p) => <Review key={p.id} id={p.id} ply={p.ply ? Number(p.ply) : null} />}</Route>
-              <Route path="/train/:set?">{(p) => <Train key={p.set ?? 'all'} set={p.set ?? null} />}</Route>
+              <Route path="/game/:id/:ply?">{(p) => <Review key={`${p.id}/${p.ply}`} id={p.id} ply={p.ply ? Number(p.ply) : null} />}</Route>
+              <Route path="/train/:set?">{(p) => <Train key={p.set ?? 'today'} set={p.set ?? null} />}</Route>
               <Route><Missing /></Route>
             </Switch>
           </Suspense>
@@ -70,8 +70,21 @@ function Shell() {
   )
 }
 
+function Failed({ text }: { text: string }) {
+  return (
+    <main>
+      <div className="message">
+        <Rook mood="sad" />
+        <h1>That didn't work</h1>
+        <p role="alert">{text}</p>
+        <div className="acts"><Link href="~/" className="button primary">Try another name</Link><button onClick={() => location.reload()}>Reload</button></div>
+      </div>
+    </main>
+  )
+}
+
 function Missing() {
-  return <div className="narrow"><h1>This page doesn't exist</h1><p><Link href="~/">Go to the start page</Link></p></div>
+  return <main><div className="message"><Rook mood="sad" /><h1>This page doesn't exist</h1><div className="acts"><Link href="~/" className="button primary">Go to the start page</Link></div></div></main>
 }
 
 function Footer() {

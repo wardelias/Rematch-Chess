@@ -1,43 +1,30 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'wouter'
-import { buildReport, EARLY_SIGN, type Cause, type CompareRow, type Report as ReportData, type SpeedCheck } from '../core/report.ts'
+import { EARLY_SIGN, type Cause, type CompareRow, type Report as ReportData, type SpeedCheck } from '../core/report.ts'
 import { dateRange, moveNumber, opponentName, plural, seconds, shortDate } from './format.ts'
 import { usePlayer } from './player.tsx'
-import { downloadShareCard } from './share-card.ts'
 
-export function Report() {
-  const { games, name, timeClass } = usePlayer()
-  const report = useMemo(() => buildReport(games ?? []), [games])
-  if (!report.games) return <p className="quiet">The first results show up here after a few games.</p>
-  const { verdict, record } = report
+/** All the numbers, for whoever wants them. */
+export function Details({ report }: { report: ReportData }) {
+  const { timeClass } = usePlayer()
+  const { record } = report
   const losses = record.loss
-
   return (
-    <>
-      <section className="verdict" data-firm={verdict.firm}>
-        <h1>{verdict.title}</h1>
-        <p className="lead">{verdict.detail}</p>
-        <div className="actions">
-          {verdict.cause && <TrainLink cause={verdict.cause} primary />}
-          {verdict.firm && <ShareButton report={report} name={name} timeClass={timeClass} />}
-        </div>
-        <p className="basis">
-          Based on {plural(report.games, `rated ${timeClass} game`)}, {dateRange(report.from, report.to)}: {plural(record.win, 'win')}, {plural(losses, 'loss', 'losses')}, {plural(record.draw, 'draw')}.
-        </p>
-      </section>
-
+    <details className="more">
+      <summary>See the details</summary>
+      <p className="basis">
+        {plural(report.games, `rated ${timeClass} game`)}, {dateRange(report.from, report.to)}: {plural(record.win, 'win')}, {plural(losses, 'loss', 'losses')}, {plural(record.draw, 'draw')}.
+      </p>
       {losses > 0 && (
-        <div className="columns">
+        <div className="two">
           <Causes title="What decided your losses" causes={report.what} losses={losses}
             note={report.notLost.length ? `${plural(report.notLost.length, 'other loss', 'other losses')} ended while your position was still playable, so no move decided ${report.notLost.length === 1 ? 'it' : 'them'}.` : null} />
-          <Causes title="How it happened" causes={report.how} losses={losses}
-            note={howNote(report)} />
+          <Causes title="How it happened" causes={report.how} losses={losses} note={howNote(report)} />
         </div>
       )}
-
       <Compare rows={report.compare} />
       {report.speed && report.how.some((c) => c.key === 'rushed') && <SpeedNote speed={report.speed} />}
-    </>
+    </details>
   )
 }
 
@@ -51,22 +38,12 @@ function howNote({ how, record, heldWinLosses }: ReportData): string | null {
   return parts.join(' ') || null
 }
 
-function ShareButton({ report, name, timeClass }: { report: ReportData; name: string; timeClass: string }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  return (
-    <button disabled={state === 'busy'} onClick={async () => {
-      setState('busy')
-      try { await downloadShareCard(report, name, timeClass); setState('idle') } catch (e) { console.error(e); setState('failed') }
-    }}>{state === 'failed' ? 'Couldn\'t make the card. Try again' : 'Download share card'}</button>
-  )
-}
-
 const trainable = (c: Cause) => new Set(c.examples.filter((e) => e.ply && e.game.errors.some((m) => m.ply === e.ply)).map((e) => e.game.id)).size
 
-function TrainLink({ cause, primary }: { cause: Cause; primary?: boolean }) {
+function TrainLink({ cause }: { cause: Cause }) {
   const n = trainable(cause)
   if (!n) return null
-  return <Link href={`/train/${cause.key}`} className={primary ? 'button primary' : 'button'}>Train {n === 1 ? 'this position' : `these ${n} positions`}</Link>
+  return <Link href={`/train/${cause.key}`} className="button">Train {n === 1 ? 'this position' : `these ${n} positions`}</Link>
 }
 
 function Causes({ title, causes, losses, note }: { title: string; causes: Cause[]; losses: number; note: string | null }) {

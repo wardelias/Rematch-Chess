@@ -1,5 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Card } from 'ts-fsrs'
+import type { Checks, CoachData } from '../core/habits.ts'
+import type { PastGame } from '../core/history.ts'
+import type { Roster } from '../core/bosses.ts'
 import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
 
 /** Everything is stored on this device only. Keys include the player, so profiles never mix. */
@@ -23,9 +25,38 @@ export interface SavedCard {
   key: string
   player: string
   due: number
-  card: Card
-  /** Missing on cards saved before sets of 5 existed. */
+  /** Missing on cards saved before the 1, 3, 7, 21 day ladder. */
+  step?: number
+  /** Missing on the oldest cards. */
   solved?: boolean
+  unclear?: boolean
+}
+export interface SavedCoach {
+  /** See coachKey in analyzer.ts. */
+  key: string
+  data: CoachData
+  checks: Checks
+}
+/** A year of games with their first moves, so a visit only has to fetch what's new. */
+export interface SavedPast {
+  key: string
+  games: PastGame[]
+}
+/** Every game up to `upTo` is analysed. */
+export interface SavedRun {
+  key: string
+  upTo: number
+}
+/** When the player started working on a habit. */
+export interface SavedFollow {
+  /** `player|habit id` */
+  key: string
+  player: string
+  since: number
+}
+export interface SavedPlay {
+  player: string
+  roster: Roster
 }
 
 export const db = new Dexie('rematch') as Dexie & {
@@ -33,6 +64,11 @@ export const db = new Dexie('rematch') as Dexie & {
   games: EntityTable<SavedGame, 'key'>
   details: EntityTable<SavedDetail, 'key'>
   cards: EntityTable<SavedCard, 'key'>
+  coach: EntityTable<SavedCoach, 'key'>
+  past: EntityTable<SavedPast, 'key'>
+  runs: EntityTable<SavedRun, 'key'>
+  follow: EntityTable<SavedFollow, 'key'>
+  play: EntityTable<SavedPlay, 'player'>
 }
 
 db.version(1).stores({
@@ -41,5 +77,7 @@ db.version(1).stores({
   details: 'key',
   cards: 'key, player',
 })
+
+db.version(2).stores({ coach: 'key', past: 'key', runs: 'key', follow: 'key, player', play: 'player' })
 
 export const gameKey = (player: string, id: string) => `${player}|${id}`

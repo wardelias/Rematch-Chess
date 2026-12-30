@@ -47,13 +47,62 @@ export async function findPlayer(name: string, signal?: AbortSignal): Promise<st
   }
 }
 
-/** Yields a player's rated games in one time control, newest first, fetching one month at a time. */
-export async function* gamesNewestFirst(key: string, timeClass: TimeClass, signal?: AbortSignal): AsyncGenerator<RawGame> {
-  const { archives } = await getJson<{ archives: string[] }>(`${API}/${key}/games/archives`, signal)
-  for (const url of archives.reverse()) {
-    const { games } = await getJson<{ games: RawGame[] }>(url, signal)
-    for (const g of games.sort((a, b) => b.end_time - a.end_time)) {
-      if (g.time_class === timeClass && isUsable(g)) yield g
+/** Months that both the analysis and the yearly history read, so they are kept for the length of a run. */
+const SHARED_MONTHS = 13
+
+/** `.../games/2026/12` ends when January starts. */
+function monthEnd(url: string): number {
+  const [year, month] = url.split('/').slice(-2).map(Number)
+  return Date.UTC(year, month) / 1000
+}
+
+/** One run's view of a player's games. Requests go one at a time, as chess.com asks of its visitors. */
+export class Archive {
+  private key: string
+  private signal: AbortSignal
+  private queue: Promise<unknown> = Promise.resolve()
+  private months: Promise<string[]> | null = null
+  private kept = new Map<string, Promise<RawGame[]>>()
+
+  constructor(key: string, signal: AbortSignal) {
+    this.key = key
+    this.signal = signal
+  }
+
+  private get<T>(url: string): Promise<T> {
+    const next = this.queue.then(() => getJson<T>(url, this.signal))
+    this.queue = next.catch(() => {})
+    return next
+  }
+
+  /** Newest first. */
+  private list() {
+    return (this.months ??= this.get<{ archives: string[] }>(`${API}/${this.key}/games/archives`).then((a) => a.archives.reverse()))
+  }
+
+  private month(url: string, index: number): Promise<RawGame[]> {
+    const load = () => this.get<{ games: RawGame[] }>(url).then((m) => m.games.sort((a, b) => b.end_time - a.end_time))
+    if (index >= SHARED_MONTHS) return load()
+    const kept = this.kept.get(url) ?? load()
+    this.kept.set(url, kept)
+    return kept
+  }
+
+  /** Rated games in one time control that ended after `from`, fetching a month at a time. */
+  async *newestFirst(timeClass: TimeClass, from: number): AsyncGenerator<RawGame> {
+    for (const [i, url] of (await this.list()).entries()) {
+      if (monthEnd(url) < from) return
+      for (const g of await this.month(url, i)) if (g.end_time > from && g.time_class === timeClass && isUsable(g)) yield g
     }
+  }
+
+  /** Every rated game in these time controls that ended after `from`. */
+  async since(from: number, classes: TimeClass[]): Promise<RawGame[]> {
+    const out: RawGame[] = []
+    for (const [i, url] of (await this.list()).entries()) {
+      if (monthEnd(url) < from) break
+      for (const g of await this.month(url, i)) if (g.end_time > from && classes.includes(g.time_class as TimeClass) && isUsable(g)) out.push(g)
+    }
+    return out
   }
 }

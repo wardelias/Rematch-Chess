@@ -1,3 +1,4 @@
+import { fixOpening } from './openings.ts'
 import type { GameMeta, RawGame, Result, TimeClass } from './types.ts'
 
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'])
@@ -15,11 +16,11 @@ export function parseTimeControl(tc: string): { base: number; inc: number } {
   return { base: base || 0, inc: inc || 0 }
 }
 
-/** `.../openings/Italian-Game-Two-Knights-Defense-4.Ng5-d5` -> `Italian Game Two Knights Defense` */
+/** `.../openings/Italian-Game-Two-Knights-Defense-4.Ng5-d5` -> `Italian Game: Two Knights Defense` */
 export function openingName(eco?: string): string {
   const slug = eco?.split('/openings/')[1]
   if (!slug) return 'Unknown opening'
-  return slug.replace(/(-with)?-?\d.*$/, '').replace(/-/g, ' ').trim() || 'Unknown opening'
+  return fixOpening(slug.replace(/(-with)?-?\d.*$/, '').replace(/-/g, ' ')) || 'Unknown opening'
 }
 
 export function toMeta(g: RawGame, username: string): GameMeta {

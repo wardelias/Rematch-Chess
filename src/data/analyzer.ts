@@ -1,7 +1,10 @@
 import type { RawGame, TimeClass } from '../core/types.ts'
-import type { Evaluation } from '../core/uci.ts'
+import type { Evaluation, UciEngine } from '../core/uci.ts'
 import { ANALYSIS_VERSION, analyzeGame } from '../core/analyze.ts'
-import { ChessComError, gamesNewestFirst } from './chesscom.ts'
+import { confirmHabits, findRepeats, type Checker, type Checks, type CoachData, type Habit, type Repeat } from '../core/habits.ts'
+import { EARLY_SIGN } from '../core/report.ts'
+import { DAY, HISTORY_DAYS, toPast, type PastGame } from '../core/history.ts'
+import { Archive, ChessComError } from './chesscom.ts'
 import { db, gameKey } from './db.ts'
 import { engineCount, startEngine } from './engine-browser.ts'
 
@@ -21,9 +24,14 @@ export interface Progress {
   firstDone: number
   /** Seconds of real time per game, over recent games. */
   pace: number | null
+  coach: CoachData | null
 }
 
-const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null }
+/** Habits are looked for in rapid and blitz together, whichever of the two is open. */
+const habitClasses = (tc: TimeClass): TimeClass[] => (tc === 'rapid' || tc === 'blitz' ? ['rapid', 'blitz'] : [tc])
+const coachKey = (player: string, tc: TimeClass) => `${player}|${habitClasses(tc).join('+')}`
+
+const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null, coach: null }
 
 /** Runs the engines for one player at a time and saves each game as soon as it is finished. */
 class Analyzer {
@@ -86,19 +94,90 @@ class Analyzer {
     })
   }
 
+  /** Reads a year of games, fetching only the new ones. No engine needed, so opening scores are there within seconds. */
+  private async history(player: string, timeClass: TimeClass, archive: Archive): Promise<PastGame[]> {
+    const key = coachKey(player, timeClass)
+    const [saved, kept] = await Promise.all([db.coach.get(key), db.past.get(key)])
+    if (saved) this.set({ coach: saved.data })
+    const classes = habitClasses(timeClass)
+    const start = Date.now() / 1000 - HISTORY_DAYS * DAY
+    const old = (kept?.games ?? []).filter((g) => g.endTime > start)
+    const fresh = await archive.since(Math.max(start, ...old.map((g) => g.endTime)), classes)
+    const games = [...old, ...fresh.map((g) => toPast(g, player))]
+    await db.past.put({ key, games })
+    this.set({
+      coach: {
+        history: games.map(({ line: _, url: __, ...g }) => g),
+        scanned: { games: games.length, classes },
+        habits: saved?.data.habits ?? [],
+        checking: { done: 0, total: 0 },
+      },
+    })
+    return games
+  }
+
+  /** Looks for repeated moves, and at how the known ones went in games played since. */
+  private async habits(player: string, timeClass: TimeClass, games: PastGame[], engines: Checker[], signal: AbortSignal) {
+    const key = coachKey(player, timeClass)
+    const [saved, followed] = await Promise.all([db.coach.get(key), db.follow.where('player').equals(player).toArray()])
+    const keep = new Set(followed.map((f) => f.key.slice(player.length + 1)))
+    const known = saved?.data.habits ?? []
+    const save = (habits: Habit[], checking: CoachData['checking'], checks: Checks) => {
+      const coach: CoachData = { ...this.progress.coach!, habits, checking }
+      this.set({ coach })
+      return db.coach.put({ key, data: { ...coach, checking: null }, checks })
+    }
+    let last = performance.now()
+    let shown = known.length
+    const confirm = (repeats: Repeat[], old: Checks, total: number) => confirmHabits(repeats, engines, {
+      checks: old, signal,
+      onProgress: (done, found, checks) => {
+        // A new find shows at once. Otherwise this only keeps the count moving.
+        if (performance.now() - last < 1500 && found.length <= shown) return
+        last = performance.now()
+        shown = Math.max(shown, found.length)
+        const now = new Set(found.map((h) => h.id))
+        void save([...found, ...known.filter((h) => !now.has(h.id))], { done, total }, { ...old, ...checks })
+      },
+    })
+    let old: Checks = saved?.checks ?? {}
+    let all: Repeat[]
+    if (saved) all = await findRepeats(games, { keep, signal })
+    else {
+      // The first visit starts with the moves played most, which is where the headline comes from. The full search runs meanwhile.
+      const common = (await findRepeats(games, { common: true, signal })).filter((r) => r.seen.filter((v) => v.uci === r.uci).length >= EARLY_SIGN)
+      const [repeats, first] = await Promise.all([findRepeats(games, { keep, signal }), confirm(common, old, common.length)])
+      all = repeats
+      old = first.checks
+    }
+    const { habits, checks } = await confirm(all, old, all.length)
+    signal.throwIfAborted()
+    await save(habits, null, checks)
+  }
+
   private async work(player: string, timeClass: TimeClass, signal: AbortSignal) {
-    const saved = await db.games.where('player').equals(player).toArray()
-    const known = new Set(saved.filter((g) => g.summary.version === ANALYSIS_VERSION).map((g) => g.summary.id))
-    const games = gamesNewestFirst(player, timeClass, signal)
+    const runKey = `${player}|${timeClass}|${ANALYSIS_VERSION}`
+    const [rows, run] = await Promise.all([db.games.where('player').equals(player).toArray(), db.runs.get(runKey)])
+    const mine = rows.map((r) => r.summary).filter((g) => g.version === ANALYSIS_VERSION && g.timeClass === timeClass)
+    const known = new Set(mine.map((g) => g.id))
+    // After one full pass, everything up to that point is done and only newer games are fetched.
+    const from = run?.upTo ?? 0
+    const settled = mine.filter((g) => g.endTime <= from).length
+    const archive = new Archive(player, signal)
+    const games = archive.newestFirst(timeClass, from)
+    const past = this.history(player, timeClass, archive)
+    past.catch(() => {})
     const cache = new Map<string, Evaluation>()
     const stamps: number[] = []
     let seen = 0
-    let done = 0
-    let firstDone = 0
+    let done = settled
+    let firstDone = Math.min(FIRST_BATCH, settled)
+    let newest = from
+    if (done) this.set({ phase: 'running', done, firstDone })
 
     const finish = (index: number) => {
       done++
-      if (index < FIRST_BATCH) firstDone++
+      if (index < FIRST_BATCH) firstDone = Math.min(FIRST_BATCH, firstDone + 1)
       this.set({ phase: 'running', done, firstDone })
     }
     const nextNew = async (): Promise<{ raw: RawGame; index: number } | null> => {
@@ -107,17 +186,50 @@ class Analyzer {
         signal.throwIfAborted()
         if (step.done) return null
         const index = seen++
+        newest = Math.max(newest, step.value.end_time)
         if (!known.has(step.value.uuid)) return { raw: step.value, index }
         finish(index)
       }
     }
 
-    const lane = async () => {
-      let job = await nextNew()
-      if (!job) return
-      const engine = await startEngine()
+    const lanes = engineCount()
+    const running: (Promise<UciEngine> | undefined)[] = []
+    const engineOf = (lane: number) => (running[lane] ??= startEngine())
+    const checker = (lane: number): Checker => ({
+      evaluate: async (fen, limit) => (await engineOf(lane)).evaluate(fen, limit),
+      newGame: async () => (await engineOf(lane)).newGame(),
+    })
+    let habitsTaken = false
+    let left = false
+    let release = () => {}
+    // A second engine helps until the headline is there. Then it moves on to the games.
+    const helped = new Promise<void>((r) => (release = r))
+    const habits = async () => {
+      habitsTaken = true
+      const helper: Checker = {
+        ...checker(1),
+        leave: (checked, found) => {
+          left ||= checked >= 40 || found.some((h) => h.times >= EARLY_SIGN)
+          if (left) release()
+          return left
+        },
+      }
       try {
-        for (; job; job = await nextNew()) {
+        await this.habits(player, timeClass, await past, lanes > 1 ? [checker(0), helper] : [checker(0)], signal)
+      } finally {
+        release()
+      }
+    }
+    const lane = async (index: number) => {
+      const getEngine = () => engineOf(index)
+      try {
+        for (;;) {
+          // Repeated moves need little engine time and make the headline, so they go first. A lone engine does the first games first.
+          if (index === 1) await helped
+          if (index === 0 && !habitsTaken && (lanes > 1 || seen >= FIRST_BATCH)) await habits()
+          const job = await nextNew()
+          if (!job) break
+          const engine = await getEngine()
           await engine.newGame()
           const { summary, detail } = await analyzeGame(job.raw, player, engine, { cache, signal })
           signal.throwIfAborted()
@@ -131,13 +243,15 @@ class Analyzer {
           if (stamps.length > 3) this.set({ pace: (stamps.at(-1)! - stamps[0]) / (stamps.length - 1) / 1000 })
           finish(job.index)
         }
+        if (index === 0 && !habitsTaken) await habits()
       } finally {
-        engine.close()
+        void running[index]?.then((e) => e.close(), () => {})
       }
     }
 
-    await Promise.all(Array.from({ length: engineCount() }, lane))
+    await Promise.all(Array.from({ length: lanes }, (_, i) => lane(i)))
     signal.throwIfAborted()
+    await db.runs.put({ key: runKey, upTo: newest })
     this.run = null
     this.set({ phase: 'done' })
   }

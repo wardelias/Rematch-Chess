@@ -1,24 +1,37 @@
 # Rematch
 
-Find out why you lose at chess. Enter a chess.com username, and Rematch finds the move that decided each loss, tells you what those moves have in common, and turns them into training.
+Find the chess mistakes you keep repeating, and fix them on a board. Enter a chess.com username. Rematch reads your last year of games, finds the bad moves you play again and again, and turns them into training.
 
 **[Open Rematch](https://rematch-chess-rho.vercel.app)**, or go straight to [the sample player](https://rematch-chess-rho.vercel.app/#/sample).
 
-![The report for the sample player: "You lose because you play too fast", with ranked causes below](docs/report.png)
+| | |
+|---|---|
+| ![The Coach screen for the sample player: "You've passed up a free pawn 20 times", with the repeated moves below](docs/coach.png) | ![Training: a wrong move with the reply on the board](docs/train.png) |
 
 Rematch isn't affiliated with or endorsed by Chess.com.
 
 ## What it does
 
-- **One plain verdict**, with the number of games behind it. A cause with fewer than 10 games is marked "early sign" and never becomes the headline.
-- **Two labels for every loss.** What decided it: hung piece, missed tactic, bad opening, weak endgame or slowly outplayed. How it happened: rushed, time trouble, thrown win or none of these.
-- **Every cause opens the exact games and moves behind it**, and trains those positions on a board. Any move that keeps your chances counts as right, not only the engine's favourite, and positions come back on a spaced schedule.
-- **You against your opponents** in the same games, so you can see which mistakes are yours and which are normal at your level.
-- **A share card** with the verdict and top three causes.
+- **Moves you keep repeating.** The same position and the same costly move, three or more times in 12 months, with how often you've played it ("20 of 20 times"). The strongest one is the headline.
+- **Training from your own mistakes.** Find the better move on the board. A wrong move gets its reply, so you see why it fails. Any move close to the best counts, and positions come back after 1, 3, 7 and 21 days.
+- **Openings by color**, with your score and games in each. Tap one to see where it goes wrong and practise the better line.
+- **Bosses.** Your losses grouped by what decided them, to beat one position at a time.
+- **Where the points go**: thrown wins, long games and games after a loss, next to your opponents' numbers from the same games.
+- **Sample sizes everywhere.** Anything with fewer than 10 games behind it is marked "early sign" and never becomes the headline.
 
 It starts with your last 50 rated rapid games, then works back through older ones. There's no account and no server: the engine runs in your browser, and results stay on your device.
 
 ## How it works
+
+### Repeated mistakes
+
+1. **Replay.** Rematch replays the first 15 moves of every rapid and blitz game from the last 12 months, and groups them by position and move. Reaching the same position by another move order counts too.
+2. **Check.** Moves you played three times or more go to the engine. Quick looks at depth 12 and 15 sort out the harmless ones. The rest are checked at depth 18, then again at depth 20.
+3. **Keep.** A move stays if it costs 5 points of win chance or more in both deep checks.
+
+This is separate from the game analysis below, because small opening mistakes cost too little to show up as blunders. It's also why the first finding is there within seconds.
+
+### Lost games
 
 1. **Import.** The browser reads your games from chess.com's [public data API](https://www.chess.com/news/view/published-data-api), one month at a time, newest first.
 2. **Analysis.** Several copies of Stockfish 19 (the 1.8 MB "lite" WebAssembly build) score every position at depth 12. Scores become win chances with [Lichess's formula](https://lichess.org/page/accuracy). Losing 20 points or more of win chance on one move is a blunder.
@@ -52,7 +65,9 @@ I compared Rematch with a separate Stockfish 17.1 analysis of my own rated rapid
 
 **Is depth 12 deep enough?** I ran 43 of the games again at depth 17. All 12 losses among them kept the same deciding move and both labels. The deeper run did find more blunders (77 against 67 for me), so treat blunder counts as slightly low.
 
-**What the verdict doesn't prove.** "You play too fast" means that 42 of 87 losses were decided by a rushed blunder. It doesn't prove that speed caused them. My quick moves were blunders less often than my slow ones (3.5% against 8.3%), because easy moves get played quickly, and I scored about the same in my faster and slower games. The report says this too.
+**Repeated moves.** For the sample player, 427 moves came up three times or more in 1,653 games, and 34 of them hold up at 5 points or more. To test the quick looks, I ran 382 of the 427 at depth 18 without them. That run had 33 moves at 5 points or more. Rematch keeps 29. The other four cost between 5.1 and 6.4 there and fall under 5 in one of the two deep checks, so they sit right on the line.
+
+**Rushed moves don't prove speed is the problem.** 42 of 87 losses were decided by a rushed blunder. It doesn't prove that speed caused them. My quick moves were blunders less often than my slow ones (3.5% against 8.3%), because easy moves get played quickly, and I scored about the same in my faster and slower games. The report says this too.
 
 Reproduce it:
 
@@ -79,8 +94,8 @@ npm run dev
 
 `npm test` runs the tests and `npm run build` makes the static site in `dist`. On Vercel, import the repository and keep the default settings.
 
-To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. Opponents' usernames are removed from the sample.
+To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. Opponents' usernames are removed from the sample.
 
 ## License
 
-[GPL-3.0](LICENSE). Rematch includes [Stockfish.js](https://github.com/nmrugg/stockfish.js), also GPL-3.0, and uses chess.js, react-chessboard, ts-fsrs, Dexie, wouter and the Sofia Sans typeface.
+[GPL-3.0](LICENSE). Rematch includes [Stockfish.js](https://github.com/nmrugg/stockfish.js), also GPL-3.0, and uses chess.js, Dexie, wouter and the Fredoka and Nunito typefaces.

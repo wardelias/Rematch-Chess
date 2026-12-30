@@ -1,15 +1,34 @@
+import type { Habit } from '../core/habits.ts'
 import type { Report } from '../core/report.ts'
-import { dateRange, plural } from './format.ts'
+import { habitHeadline } from '../core/story.ts'
+import { playOn } from './moves.ts'
+import { PIECE } from './pieces.ts'
+import { moveWords } from './words.ts'
 
 const W = 1200
 const H = 630
-const PAD = 72
-const INK = '#11151c'
-const PAPER = '#ffffff'
-const MUTED = '#a4afc0'
-const BLUE = '#5b9bff'
-const text = (weight: number, size: number) => `${weight} ${size}px "Sofia Sans Variable", sans-serif`
-const display = (size: number) => `800 ${size}px "Sofia Sans Extra Condensed Variable", sans-serif`
+const PAD = 64
+const C = { bg: '#2b1a38', card: '#3d284d', deep: '#1d1027', ink: '#fff6ec', dim: '#d3bfd9', hot: '#ff7452', light: '#f7e6d0', dark: '#b9788c', good: '#2f9a74', bad: '#ff5d73' }
+const display = (size: number) => `600 ${size}px "Fredoka Variable", sans-serif`
+const text = (size: number) => `700 ${size}px "Nunito Variable", sans-serif`
+
+export interface ShareText { title: string; line: string }
+
+/** The player shares it, so it speaks as the player. */
+const asMe = (s: string) => s.replace(/\byou were\b/g, 'I was').replace(/\byou are\b/gi, 'I am').replace(/\bYou've\b/g, 'I\'ve').replace(/\byour\b/g, 'my').replace(/\bYour\b/g, 'My').replace(/\byou\b/gi, 'I')
+
+/** One true finding, told lightly: the top habit, otherwise the verdict. */
+export function shareText(report: Report, habit: Habit | null): ShareText {
+  if (habit) {
+    const count = `${habit.times} of ${habit.visits} times.`
+    const best = capitalFirst(moveWords(playOn(habit.mistake.fen, habit.mistake.bestUci)!.move))
+    const joke = habit.free ? `The ${habit.free} has stopped worrying.` : habit.times === habit.visits ? 'At least I\'m consistent.' : 'My opponents say thanks.'
+    return { title: asMe(habitHeadline(habit)), line: `Same position, same move, ${count} ${best} was right there. ${joke}` }
+  }
+  const { cause, title } = report.verdict
+  return { title: asMe(title), line: cause ? `${cause.examples.length} of my last ${report.record.loss} losses. My opponents say thanks.` : '' }
+}
+const capitalFirst = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 function wrap(ctx: CanvasRenderingContext2D, words: string, width: number): string[] {
   const lines: string[] = []
@@ -21,76 +40,95 @@ function wrap(ctx: CanvasRenderingContext2D, words: string, width: number): stri
   return [...lines, line]
 }
 
-/** Draws the verdict and top three causes as a 1200x630 image, the size link previews use. */
-export async function drawShareCard(report: Report, name: string, timeClass: string): Promise<HTMLCanvasElement> {
-  await Promise.all([document.fonts.load(display(110)), document.fonts.load(text(400, 28)), document.fonts.load(text(700, 28))])
+const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => {
+  const img = new Image()
+  img.onload = () => ok(img)
+  img.onerror = () => no(new Error('Couldn\'t draw a piece'))
+  img.src = src
+})
+
+async function drawBoard(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, habit: Habit['mistake']) {
+  const cell = size / 8
+  const flip = habit.side === 'b'
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(x, y, size, size, 18)
+  ctx.clip()
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { ctx.fillStyle = (r + c) % 2 ? C.dark : C.light; ctx.fillRect(x + c * cell, y + r * cell, cell + 0.5, cell + 0.5) }
+  const jobs: Promise<void>[] = []
+  habit.fen.split(' ')[0].split('/').forEach((row, r) => {
+    let c = 0
+    for (const ch of row) {
+      if (/\d/.test(ch)) { c += Number(ch); continue }
+      const code = (ch === ch.toLowerCase() ? 'b' : 'w') + ch.toLowerCase()
+      const [px, py] = flip ? [7 - c, 7 - r] : [c, r]
+      // Images need a size of their own before a canvas can draw them everywhere.
+      const src = PIECE[code].slice(5, -2).replace('%20viewBox', '%20width%3D%22180%22%20height%3D%22180%22%20viewBox')
+      jobs.push(image(src).then((img) => ctx.drawImage(img, x + px * cell, y + py * cell, cell, cell)))
+      c++
+    }
+  })
+  await Promise.all(jobs)
+  const mid = (sq: string) => { const c = 'abcdefgh'.indexOf(sq[0]); const r = 8 - Number(sq[1]); return [x + ((flip ? 7 - c : c) + 0.5) * cell, y + ((flip ? 7 - r : r) + 0.5) * cell] }
+  for (const [uci, color] of [[habit.uci, C.bad], [habit.bestUci, C.good]] as const) {
+    const [x1, y1] = mid(uci.slice(0, 2))
+    const [x2, y2] = mid(uci.slice(2, 4))
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
+    const at = (along: number, off: number) => [x1 + ux * along - uy * off, y1 + uy * along + ux * off] as const
+    const [w, head, neck] = [cell * 0.09, cell * 0.25, len - cell * 0.5]
+    ctx.beginPath()
+    for (const p of [at(cell * 0.3, w), at(neck, w), at(neck, head), at(len - cell * 0.08, 0), at(neck, -head), at(neck, -w), at(cell * 0.3, -w)]) ctx.lineTo(...p)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.strokeStyle = C.deep
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/** Draws the finding as a 1200x630 image, the size link previews use. */
+export async function drawShareCard(report: Report, habit: Habit | null, name: string): Promise<HTMLCanvasElement> {
+  await Promise.all([document.fonts.load(display(64)), document.fonts.load(text(28))])
   const canvas = document.createElement('canvas')
   canvas.width = W * 2
   canvas.height = H * 2
   const ctx = canvas.getContext('2d')!
   ctx.scale(2, 2)
-  ctx.fillStyle = INK
+  ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
   ctx.textBaseline = 'alphabetic'
 
-  ctx.fillStyle = PAPER
-  ctx.font = text(700, 28)
-  ctx.fillText(name, PAD, 84)
-  ctx.fillStyle = MUTED
-  ctx.font = text(400, 24)
-  ctx.textAlign = 'right'
-  ctx.fillText(`${plural(report.games, `rated ${timeClass} game`)}, ${dateRange(report.from, report.to)}`, W - PAD, 84)
-  ctx.textAlign = 'left'
-
-  // Every verdict fits on one line once it is small enough.
-  ctx.fillStyle = PAPER
-  let size = 124
-  do ctx.font = display(size); while (ctx.measureText(report.verdict.title).width > W - PAD * 2 && --size > 60)
-  let y = 112 + size
-  ctx.fillText(report.verdict.title, PAD, y)
-
-  const cause = report.verdict.cause!
-  const losses = report.record.loss
-  const evidence = `${cause.examples.length} of ${losses} losses. ${cause.meaning}`
-  ctx.fillStyle = MUTED
-  y += 72
-  let small = 28
-  do ctx.font = text(400, small); while (ctx.measureText(evidence).width > W - PAD * 2 && --small > 21)
-  for (const line of wrap(ctx, evidence, W - PAD * 2)) { ctx.fillText(line, PAD, y); y += small * 1.35 }
-
-  const top = report.what.slice(0, 3)
-  const most = Math.max(...top.map((c) => c.examples.length))
-  let row = H - 88 - top.length * 46
-  ctx.fillStyle = PAPER
-  ctx.font = text(700, 24)
-  ctx.fillText('What decided the losses', PAD, row - 22)
-  for (const c of top) {
-    ctx.fillStyle = PAPER
-    ctx.font = text(400, 26)
-    ctx.fillText(c.title, PAD, row + 22)
-    const bar = (520 * c.examples.length) / most
-    ctx.fillStyle = BLUE
+  const { title, line } = shareText(report, habit)
+  const position = habit?.mistake ?? report.verdict.cause?.examples.flatMap(({ game, ply }) => game.errors.filter((m) => m.ply === ply && m.bestUci))[0]
+  const size = 446
+  const width = position ? W - PAD * 2 - size - 52 : W - PAD * 2
+  if (position) {
+    ctx.fillStyle = C.deep
     ctx.beginPath()
-    ctx.roundRect(PAD + 250, row + 2, bar, 22, [0, 4, 4, 0])
+    ctx.roundRect(W - PAD - size, 92 + 8, size, size, 18)
     ctx.fill()
-    ctx.fillStyle = PAPER
-    ctx.fillText(`${c.examples.length} of ${losses}${c.early ? ' (early sign)' : ''}`, PAD + 250 + bar + 14, row + 22)
-    row += 46
+    await drawBoard(ctx, W - PAD - size, 92, size, position)
   }
 
-  ctx.fillStyle = MUTED
-  ctx.font = text(400, 20)
-  ctx.fillText('Made with Rematch. Not affiliated with Chess.com.', PAD, H - 44)
-  return canvas
-}
+  ctx.fillStyle = C.hot
+  ctx.font = display(34)
+  ctx.fillText(name, PAD, 118)
+  let big = 76
+  let lines: string[]
+  do { ctx.font = display(big); lines = wrap(ctx, title, width) } while ((lines.length > 4 || lines.some((l) => ctx.measureText(l).width > width)) && --big > 40)
+  let y = 142 + big * 0.9
+  ctx.fillStyle = C.ink
+  for (const l of lines) { ctx.fillText(l, PAD, y); y += big * 1.08 }
+  ctx.fillStyle = C.dim
+  ctx.font = text(27)
+  y += 6
+  for (const l of wrap(ctx, line, width)) { ctx.fillText(l, PAD, y); y += 38 }
 
-export async function downloadShareCard(report: Report, name: string, timeClass: string) {
-  const canvas = await drawShareCard(report, name, timeClass)
-  const blob = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('No image'))), 'image/png'))
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `rematch-${name.toLowerCase()}.png`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  ctx.fillStyle = C.dim
+  ctx.font = text(20)
+  ctx.fillText('Made with Rematch. Not affiliated with Chess.com.', PAD, H - 40)
+  return canvas
 }

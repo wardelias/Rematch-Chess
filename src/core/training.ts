@@ -1,11 +1,16 @@
 import type { GameSummary, Mistake } from './types.ts'
+import type { Habit } from './habits.ts'
+import type { Progress } from './review.ts'
+import { LOST_CAUSE, RESCUED } from './accept.ts'
 import { BLUNDER } from './analyze.ts'
 
 export interface Puzzle {
   /** The position without move counters, so the same mistake in two games is one puzzle. */
   key: string
   mistake: Mistake
-  game: GameSummary
+  /** The game it comes from. Habits come from many, so they have `habit` instead. */
+  game: GameSummary | null
+  habit?: Habit
   /** How many of the player's games reached this position and went wrong. */
   times: number
 }
@@ -17,7 +22,7 @@ export function allPuzzles(games: GameSummary[]): Puzzle[] {
   return collect(games, (g, m) => {
     if (g.loss?.ply === m.ply) return true
     return m.before - m.after >= BLUNDER - 0.05 && m.before >= 25 && m.after <= 75
-  }).sort((a, b) => Number(b.game.loss?.ply === b.mistake.ply) - Number(a.game.loss?.ply === a.mistake.ply) || b.game.endTime - a.game.endTime)
+  }).sort((a, b) => Number(b.game!.loss?.ply === b.mistake.ply) - Number(a.game!.loss?.ply === a.mistake.ply) || b.game!.endTime - a.game!.endTime)
 }
 
 /**
@@ -31,29 +36,64 @@ export function puzzlesFor(games: GameSummary[], set: string | null): Puzzle[] {
   return collect(games, (g, m) => g.loss?.ply === m.ply && (g.loss.what === set || g.loss.how === set))
 }
 
-export const SET_SIZE = 5
+/** The set that starts with this habit. */
+export const habitSet = (h: Habit) => `habit-${h.seen.at(-1)!.id}-${h.mistake.ply}`
 
-/** What this device remembers about a position. Keyed by position, so it counts in every set that contains it. */
-export interface Progress {
-  due: number
-  /** Found the move at least once without being shown it. */
-  solved: boolean
+/** `set` is "habits", or one habit's set to start with that one. */
+export function habitPuzzles(habits: Habit[], set = 'habits'): Puzzle[] {
+  const first = habits.filter((h) => habitSet(h) === set)
+  return [...first, ...habits.filter((h) => !first.includes(h))].map((habit) => ({ key: habit.key, mistake: habit.mistake, game: null, habit, times: habit.times }))
 }
 
-export const unsolved = (puzzles: Puzzle[], progress: Map<string, Progress>) => puzzles.filter((p) => !progress.get(p.key)?.solved)
+/** The biggest throwaways first: the most win chance lost in one move, newest first when equal. */
+export const costliest = (puzzles: Puzzle[]) =>
+  [...puzzles].sort((a, b) => (b.mistake.before - b.mistake.after) - (a.mistake.before - a.mistake.after) || (b.game?.endTime ?? 0) - (a.game?.endTime ?? 0))
+
+export const SET_SIZE = 5
+
+/** Positions without a clear answer don't count anywhere. */
+export const playable = (puzzles: Puzzle[], progress: Map<string, Progress>) => puzzles.filter((p) => !progress.get(p.key)?.unclear)
+export const unsolved = (puzzles: Puzzle[], progress: Map<string, Progress>) => playable(puzzles, progress).filter((p) => !progress.get(p.key)?.solved)
+
+export const lostCause = (p: Puzzle) => p.mistake.before < LOST_CAUSE
+const winnable = (p: Puzzle) => p.mistake.before >= RESCUED
+
+/** Positions worth saving first. Keeps the order otherwise. */
+const winnableFirst = (puzzles: Puzzle[]) => [...puzzles.filter(winnable), ...puzzles.filter((p) => !winnable(p) && !lostCause(p)), ...puzzles.filter(lostCause)]
+
+/** Cuts a list down to one set: no position twice, at most one lost cause, and a winnable position to open with. */
+function makeSet(puzzles: Puzzle[]): Puzzle[] {
+  const set: Puzzle[] = []
+  for (const p of puzzles) {
+    if (set.length === SET_SIZE) break
+    if (set.some((q) => q.key === p.key) || (lostCause(p) && set.some(lostCause))) continue
+    set.push(p)
+  }
+  const opener = set.findIndex(winnable)
+  return opener > 0 ? [set[opener], ...set.filter((_, i) => i !== opener)] : set
+}
+
+const due = (progress: Map<string, Progress>) => (a: Puzzle, b: Puzzle) => (progress.get(a.key)?.due ?? 0) - (progress.get(b.key)?.due ?? 0)
 
 /**
- * The next few positions to play.
- * A cause is something to finish, so it only brings up what's still unsolved: new positions first, then earlier misses.
- * Without a cause, positions that are due for review come first.
+ * The next few positions of something to finish, such as a boss or the habits.
+ * Only brings up what's still unsolved: new positions first, then earlier misses.
  */
-export function pickSet(puzzles: Puzzle[], progress: Map<string, Progress>, cause: boolean, now: number): Puzzle[] {
-  const due = (p: Puzzle) => progress.get(p.key)?.due ?? 0
-  const fresh = puzzles.filter((p) => !progress.has(p.key))
-  const missed = unsolved(puzzles, progress).filter((p) => progress.has(p.key)).sort((a, b) => due(a) - due(b))
-  if (cause) return [...fresh, ...missed].slice(0, SET_SIZE)
-  const review = puzzles.filter((p) => progress.has(p.key) && due(p) <= now).sort((a, b) => due(a) - due(b))
-  return [...new Set([...review, ...fresh, ...missed])].slice(0, SET_SIZE)
+export function pickSet(puzzles: Puzzle[], progress: Map<string, Progress>): Puzzle[] {
+  const left = unsolved(puzzles, progress)
+  return makeSet([...winnableFirst(left.filter((p) => !progress.has(p.key))), ...winnableFirst(left.filter((p) => progress.has(p.key)).sort(due(progress)))])
+}
+
+/** Two habits, two recent blunders and one you missed before. Gaps are filled with what's due, then with other blunders. */
+export function todaysFive(habits: Puzzle[], blunders: Puzzle[], progress: Map<string, Progress>, now: number): Puzzle[] {
+  const isDue = (p: Puzzle) => progress.has(p.key) && progress.get(p.key)!.due <= now
+  const waiting = (list: Puzzle[]) => playable(list, progress).filter(isDue).sort(due(progress))
+  const fresh = (list: Puzzle[]) => playable(list, progress).filter((p) => !progress.has(p.key))
+  const recent = winnableFirst([...fresh(blunders)].sort((a, b) => (b.game?.endTime ?? 0) - (a.game?.endTime ?? 0)))
+  const missed = waiting([...habits, ...blunders]).filter((p) => progress.get(p.key)!.step === 1)
+  const mine = [...fresh(habits), ...waiting(habits)].slice(0, 2)
+  const plan = [...mine, ...recent.slice(0, 2), ...missed.filter((p) => !mine.includes(p)).slice(0, 1)]
+  return makeSet([...plan, ...waiting([...habits, ...blunders]), ...recent, ...fresh(habits), ...unsolved(blunders, progress).sort(due(progress))])
 }
 
 function collect(games: GameSummary[], keep: (g: GameSummary, m: Mistake) => boolean): Puzzle[] {

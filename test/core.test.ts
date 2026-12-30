@@ -4,6 +4,7 @@ import { exchange, explainMistake, materialSwing } from '../src/core/tactics.ts'
 import { fromUci, winChance, formatScore, MATE, median } from '../src/core/score.ts'
 import { explainLoss, interpret, parseGame } from '../src/core/analyze.ts'
 import { isUsable, openingName, parseTimeControl, toMeta } from '../src/core/games.ts'
+import { fixOpening } from '../src/core/openings.ts'
 import { parseInfo } from '../src/core/uci.ts'
 import type { GameMeta, Mistake, RawGame } from '../src/core/types.ts'
 
@@ -40,7 +41,7 @@ describe('scores', () => {
 describe('games', () => {
   it('reads metadata from the player\'s side', () => {
     const m = toMeta(raw(), 'ANN')
-    expect(m).toMatchObject({ side: 'w', result: 'loss', ending: 'resigned', you: 1200, base: 600, inc: 0, opening: 'Italian Game Two Knights Defense' })
+    expect(m).toMatchObject({ side: 'w', result: 'loss', ending: 'resigned', you: 1200, base: 600, inc: 0, opening: 'Italian Game: Two Knights Defense' })
     expect(toMeta(raw(), 'bob')).toMatchObject({ side: 'b', result: 'win', ending: 'resigned' })
   })
   it('skips variants, unrated and empty games', () => {
@@ -53,8 +54,10 @@ describe('games', () => {
     expect(parseTimeControl('180+2')).toEqual({ base: 180, inc: 2 })
     expect(parseTimeControl('1/259200')).toEqual({ base: 0, inc: 0 })
     expect(openingName('https://www.chess.com/openings/Indian-Game-2.Bf4-d6-3.Nc3')).toBe('Indian Game')
-    expect(openingName('https://www.chess.com/openings/Caro-Kann-Defense-Advance-Short-Variation-with-4-Nf3...e6')).toBe('Caro Kann Defense Advance Short Variation')
+    expect(openingName('https://www.chess.com/openings/Caro-Kann-Defense-Advance-Short-Variation-with-4-Nf3...e6')).toBe('Caro-Kann Defense: Advance Short Variation')
     expect(openingName(undefined)).toBe('Unknown opening')
+    expect(['Birds Opening', 'Kings Pawn Opening', 'Caro Kann Defense Exchange Variation', 'Reti Opening'].map(fixOpening)).toEqual(['Bird\'s Opening', 'King\'s Pawn Opening', 'Caro-Kann Defense: Exchange Variation', 'Réti Opening'])
+    expect(fixOpening(fixOpening('Caro Kann Defense Exchange Variation'))).toBe('Caro-Kann Defense: Exchange Variation')
   })
   it('reads clocks from the PGN', () => {
     const g = parseGame(raw().pgn!)

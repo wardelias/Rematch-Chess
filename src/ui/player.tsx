@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
+import type { CoachData } from '../core/habits.ts'
+import { fixOpening } from '../core/openings.ts'
 import { ANALYSIS_VERSION } from '../core/analyze.ts'
 import { analyzer } from '../data/analyzer.ts'
 import { ChessComError, findPlayer } from '../data/chesscom.ts'
@@ -13,6 +15,8 @@ export interface PlayerData {
   timeClass: TimeClass
   /** Null while loading. Newest first. */
   games: GameSummary[] | null
+  /** A year of history and repeated moves. Null until it arrives. */
+  coach: CoachData | null
   error: string | null
   setTimeClass(tc: TimeClass): void
   detail(id: string): Promise<GameDetail | null>
@@ -52,14 +56,15 @@ export function PlayerProvider({ id, children }: { id: string; children: ReactNo
   }, [id, known, timeClass])
 
   const games = useSavedGames(id, timeClass)
+  const { coach } = useProgress()
   const value = useMemo<PlayerData>(() => ({
-    id, name: player?.name ?? id, sample: false, timeClass, games, error,
+    id, name: player?.name ?? id, sample: false, timeClass, games, coach, error,
     setTimeClass(tc) {
       void db.players.update(id, { timeClass: tc })
       setPlayer((p) => p && { ...p, timeClass: tc })
     },
     detail: async (g) => (await db.details.get(gameKey(id, g)))?.detail ?? null,
-  }), [id, player, timeClass, games, error])
+  }), [id, player, timeClass, games, coach, error])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
@@ -78,6 +83,8 @@ function useSavedGames(id: string, timeClass: TimeClass) {
       next.current = performance.now() + Math.max(900, 15 * (performance.now() - started))
       if (!live) return
       const games = rows.map((r) => r.summary).filter((g) => g.timeClass === timeClass && g.version === ANALYSIS_VERSION)
+      // Games saved before opening names were fixed.
+      for (const g of games) g.opening = fixOpening(g.opening)
       setState({ of, games: games.sort((a, b) => b.endTime - a.endTime) })
     }, Math.max(0, next.current - performance.now()))
     return () => { live = false; clearTimeout(t) }
@@ -85,7 +92,7 @@ function useSavedGames(id: string, timeClass: TimeClass) {
   return state?.of === of ? state.games : null
 }
 
-type Sample = { name: string; games: GameSummary[] }
+type Sample = { name: string; games: GameSummary[]; coach: CoachData }
 let sampleGames: Promise<Sample> | null = null
 let sampleDetails: Promise<Map<string, GameDetail>> | null = null
 const load = async <T,>(file: string): Promise<T> => {
@@ -94,14 +101,15 @@ const load = async <T,>(file: string): Promise<T> => {
   return res.json()
 }
 /** Also called when the pointer reaches the sample button, so the page opens at once. */
-export const loadSample = () => (sampleGames ??= load<Sample>('games.json').catch((e) => { sampleGames = null; throw e }))
+export const loadSample = () => (sampleGames ??= Promise.all([load<{ name: string; games: GameSummary[] }>('games.json'), load<CoachData>('coach.json')])
+  .then(([s, coach]) => ({ ...s, coach })).catch((e) => { sampleGames = null; throw e }))
 
 export function SampleProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Sample | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { loadSample().then(setData, () => setError('The sample games didn\'t load. Refresh the page to try again.')) }, [])
   const value = useMemo<PlayerData>(() => ({
-    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, error,
+    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, coach: data?.coach ?? null, error,
     setTimeClass() {},
     async detail(id) {
       sampleDetails ??= load<GameDetail[]>('details.json').then((d) => new Map(d.map((x) => [x.id, x])))
