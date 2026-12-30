@@ -24,6 +24,8 @@ export interface SavedCard {
   player: string
   due: number
   card: Card
+  /** Missing on cards saved before sets of 5 existed. */
+  solved?: boolean
 }
 
 export const db = new Dexie('rematch') as Dexie & {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildReport, EARLY_SIGN } from '../src/core/report.ts'
-import { allPuzzles, puzzlesFor } from '../src/core/training.ts'
+import { allPuzzles, pickSet, puzzlesFor, unsolved, type Progress } from '../src/core/training.ts'
 import type { GameSummary, How, Mistake, SideStats, What } from '../src/core/types.ts'
 
 const side = (over: Partial<SideStats> = {}): SideStats => ({
@@ -76,5 +76,38 @@ describe('training', () => {
   it('leaves out blunders that changed nothing', () => {
     const still = lost('hung', 'none', { result: 'win', loss: null, errors: [error(9, { before: 100, after: 78 })] })
     expect(allPuzzles([still])).toHaveLength(0)
+  })
+})
+
+describe('training sets', () => {
+  const NOW = 1000
+  const games = many(8, 'hung', 'rushed')
+  const hung = puzzlesFor(games, 'hung')
+  const rushed = puzzlesFor(games, 'rushed')
+  const progress = (entries: [number, Progress][]) => new Map(entries.map(([i, p]) => [hung[i].key, p]))
+
+  it('deals five at a time', () => {
+    expect(pickSet(hung, new Map(), true, NOW)).toEqual(hung.slice(0, 5))
+  })
+  it('counts a position solved in one set as solved in every set', () => {
+    const p = progress([[0, { due: 5000, solved: true }]])
+    expect(unsolved(hung, p)).toHaveLength(7)
+    expect(unsolved(rushed, p)).toHaveLength(7)
+    expect(pickSet(rushed, p, true, NOW).map((x) => x.key)).not.toContain(hung[0].key)
+  })
+  it('brings a missed position back after the new ones', () => {
+    const p = progress([[0, { due: 500, solved: false }], [1, { due: 5000, solved: true }]])
+    const keys = [...pickSet(hung, p, true, NOW), ...pickSet(hung.slice(0, 4), p, true, NOW)].map((x) => x.key)
+    expect(keys.slice(0, 5)).toEqual(hung.slice(2, 7).map((x) => x.key))
+    expect(keys.slice(5)).toEqual([2, 3, 0].map((i) => hung[i].key))
+  })
+  it('starts mixed practice with reviews that are due, solved or not', () => {
+    const p = progress([[3, { due: 900, solved: true }], [4, { due: 5000, solved: true }]])
+    const keys = pickSet(hung, p, false, NOW).map((x) => x.key)
+    expect(keys[0]).toBe(hung[3].key)
+    expect(keys).not.toContain(hung[4].key)
+  })
+  it('has nothing left once everything is solved', () => {
+    expect(pickSet(hung, new Map(hung.map((x) => [x.key, { due: 5000, solved: true }])), true, NOW)).toEqual([])
   })
 })

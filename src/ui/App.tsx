@@ -25,28 +25,39 @@ export function App() {
   )
 }
 
+const TABS = [
+  { href: '/', label: 'Coach', on: (p: string) => p === '/', icon: 'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 5v-5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z' },
+  { href: '/train', label: 'Play', on: (p: string) => p.startsWith('/train'), icon: 'M6 3h3v3h2V3h2v3h2V3h3v7l-2 2v5l2 2v2H6v-2l2-2v-5l-2-2z' },
+  { href: '/bosses', label: 'Bosses', on: (p: string) => p === '/bosses', icon: 'M4 3l5 4h6l5-4v11a8 8 0 0 1-16 0zM8 11v3h3zm8 0v3h-3z' },
+  { href: '/games', label: 'Games', on: (p: string) => p.startsWith('/game'), icon: 'M3 3h8v8H3zm10 10h8v8h-8zM13 3h8v8h-8zM3 13h8v8H3z' },
+]
+
 function Shell() {
   const { name, sample, games, error } = usePlayer()
   const [path] = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [path])
+  // The board needs the room on these screens, so nothing sits above it.
+  const board = path.startsWith('/train') || path.startsWith('/game/')
   return (
     <>
-      <header className="top">
+      <nav className="nav" aria-label={`${name}'s pages`}>
         <Link href="~/" className="wordmark">Rematch</Link>
-        <nav aria-label={`${name}'s pages`}>
-          <Tab href="/" active={path === '/'}>Report</Tab>
-          <Tab href="/games" active={path.startsWith('/game')}>Games</Tab>
-          <Tab href="/train" active={path.startsWith('/train')}>Train</Tab>
-        </nav>
-      </header>
+        {TABS.map((t) => (
+          <Link key={t.href} href={t.href} aria-current={t.on(path) ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true"><path d={t.icon} /></svg>{t.label}
+          </Link>
+        ))}
+      </nav>
+      {!board && <header className="top"><Link href="~/" className="wordmark">Rematch</Link></header>}
       <main>
         {sample
-          ? <p className="status">Sample player: <strong>{name}</strong>. <Link href="~/">Analyse your own games</Link></p>
-          : <AnalysisStatus />}
+          ? path === '/' && <p className="status">Sample player: <strong>{name}</strong>. <Link href="~/">Analyse your own games</Link></p>
+          : (!board || error) && <AnalysisStatus />}
         {error ? null : games === null ? <p className="quiet">Loading games…</p> : (
-          <Suspense fallback={<p className="quiet">Loading the board…</p>}>
+          <Suspense fallback={<p className="quiet">Setting up the board…</p>}>
             <Switch>
               <Route path="/" component={Report} />
+              <Route path="/bosses" component={Report} />
               <Route path="/games" component={Games} />
               <Route path="/game/:id/:ply?">{(p) => <Review key={p.id} id={p.id} ply={p.ply ? Number(p.ply) : null} />}</Route>
               <Route path="/train/:set?">{(p) => <Train key={p.set ?? 'all'} set={p.set ?? null} />}</Route>
@@ -59,10 +70,6 @@ function Shell() {
   )
 }
 
-function Tab({ href, active, children }: { href: string; active: boolean; children: string }) {
-  return <Link href={href} aria-current={active ? 'page' : undefined}>{children}</Link>
-}
-
 function Missing() {
   return <div className="narrow"><h1>This page doesn't exist</h1><p><Link href="~/">Go to the start page</Link></p></div>
 }
@@ -70,7 +77,7 @@ function Missing() {
 function Footer() {
   return (
     <footer>
-      <p>Rematch isn't affiliated with or endorsed by Chess.com. It reads games from Chess.com's public data.</p>
+      <p>Rematch isn't affiliated with or endorsed by Chess.com. It reads games from Chess.com's public data. Piece art by Colin M.L. Burnett.</p>
       <p>Your games are analysed in this browser by <a href={`${import.meta.env.BASE_URL}engine/Copying.txt`}>Stockfish</a>, and results stay on this device. Free software under the GPL-3.0 license: <a href="https://github.com/wardelias/Rematch-Chess">source code</a>.</p>
     </footer>
   )

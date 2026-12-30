@@ -31,6 +31,31 @@ export function puzzlesFor(games: GameSummary[], set: string | null): Puzzle[] {
   return collect(games, (g, m) => g.loss?.ply === m.ply && (g.loss.what === set || g.loss.how === set))
 }
 
+export const SET_SIZE = 5
+
+/** What this device remembers about a position. Keyed by position, so it counts in every set that contains it. */
+export interface Progress {
+  due: number
+  /** Found the move at least once without being shown it. */
+  solved: boolean
+}
+
+export const unsolved = (puzzles: Puzzle[], progress: Map<string, Progress>) => puzzles.filter((p) => !progress.get(p.key)?.solved)
+
+/**
+ * The next few positions to play.
+ * A cause is something to finish, so it only brings up what's still unsolved: new positions first, then earlier misses.
+ * Without a cause, positions that are due for review come first.
+ */
+export function pickSet(puzzles: Puzzle[], progress: Map<string, Progress>, cause: boolean, now: number): Puzzle[] {
+  const due = (p: Puzzle) => progress.get(p.key)?.due ?? 0
+  const fresh = puzzles.filter((p) => !progress.has(p.key))
+  const missed = unsolved(puzzles, progress).filter((p) => progress.has(p.key)).sort((a, b) => due(a) - due(b))
+  if (cause) return [...fresh, ...missed].slice(0, SET_SIZE)
+  const review = puzzles.filter((p) => progress.has(p.key) && due(p) <= now).sort((a, b) => due(a) - due(b))
+  return [...new Set([...review, ...fresh, ...missed])].slice(0, SET_SIZE)
+}
+
 function collect(games: GameSummary[], keep: (g: GameSummary, m: Mistake) => boolean): Puzzle[] {
   const found = new Map<string, Puzzle>()
   for (const game of games) {

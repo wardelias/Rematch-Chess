@@ -13,7 +13,7 @@ const EXAMPLE = {
   game: 'e9ea26aa-c1d4-11f1-b809-a9c32901000f',
   ply: 32,
   fen: 'r4rk1/p2n2pp/1p2pp1B/3p4/P2P2Q1/2q5/2P2PPP/1R3RK1 b - - 1 16',
-  arrows: [{ from: 'f6', to: 'f5', color: '#cf2e2e' }, { from: 'f8', to: 'f7', color: '#1f66d6' }],
+  arrows: [{ from: 'f6', to: 'f5', color: 'var(--bad)' }, { from: 'f8', to: 'f7', color: 'var(--good)' }],
 }
 
 export function Home() {
