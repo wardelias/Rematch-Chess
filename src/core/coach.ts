@@ -2,7 +2,7 @@ import { Chess, type Move } from 'chess.js'
 import type { Habit } from './habits.ts'
 import { dayKey } from './levels.ts'
 import { freePiece } from './tactics.ts'
-import { moveWords, PIECE_NAME } from './words.ts'
+import { PIECE_NAME } from './words.ts'
 
 /**
  * The AI coach only words what Stockfish and this code found. This file holds what it gets to see,
@@ -80,8 +80,45 @@ const INSULT = /\b(stupid|idiot\w*|dumb\w*|moron\w*|pathetic|terrible|awful|horr
 const CLAIM = /\b(fork\w*|pin|pins|pinned|pinning|skewer\w*|sacrific\w*|discovered|trap|traps|trapped|attack\w*|threat\w*|weak\w*|winning|losing position|zugzwang|stalemate|initiative|tempo|overload\w*|outpost)\b/i
 const GUARD = /\b(undefended|unprotected|unguarded|hang(?:s|ing)?|protect\w*|defend\w*|guard\w*|bodyguard)\b/i
 
+/** Where things stand in relation to each other. Only the engine and the board know that. */
+const NEAR = /\b(close to|next to|near|beside|behind|in front of|eye[sd]|eyeing|aim(?:s|ed|ing)?|star(?:es|ing) at|look(?:s|ing) at|facing|lined up)\b/i
+/** The better move holds on to the win chance. Nothing raises it. */
+const RAISE = /\b(lift(?:s|ed|ing)?|rais(?:es?|ed|ing)|boost\w*|improv\w*|climb\w*|jump(?:s|ed|ing)?|gain\w*|more chances?|better chances?|higher)\b/i
+
 const bare = (san: string) => san.replace(/[+#]/g, '')
 const named = (text: string) => [...text.matchAll(new RegExp(`\\b(${PIECES})s?\\b`, 'gi'))].map((m) => m[1].toLowerCase())
+
+/** The pieces the facts are about, by owner. */
+function owners(f: Facts): Record<'your' | 'their', Set<string>> {
+  const { played, best, reply } = f
+  const set = (...p: (string | false | undefined)[]) => new Set(p.filter((x) => typeof x === 'string').map((x) => PIECE_NAME[x]))
+  const check = (m: Move | null) => m !== null && /[+#]/.test(m.san)
+  return {
+    your: set(played.piece, best.piece, played.promotion, best.promotion, reply?.captured, (f.inCheck || check(reply)) && 'k'),
+    their: set(reply?.piece, reply?.promotion, played.captured, best.captured, (check(played) || check(best)) && 'k'),
+  }
+}
+
+/** Says whose a piece is, or where it stands, and gets it wrong. `before` is for text about the position nobody has moved in yet. */
+function misplaced(text: string, about: Facts, before: boolean): string[] {
+  const out: string[] = []
+  const own = owners(about)
+  const board = new Chess(about.finding.fen)
+  const me = board.turn()
+  const moves = [about.played, about.best, ...(about.reply ? [about.reply] : [])]
+  for (const [all, who, piece] of text.matchAll(new RegExp(`\\b(your|their)\\s+(?:[a-z]+\\s+)?(${PIECES})s?\\b`, 'gi'))) {
+    if (!own[who.toLowerCase() as 'your' | 'their'].has(piece.toLowerCase())) out.push(`says "${all}", but the facts name no such piece of ${/your/i.test(who) ? 'the player' : 'the opponent'}`)
+  }
+  for (const [all, who, piece, square] of text.matchAll(new RegExp(`(?:\\b(your|their)\\s+(?:[a-z]+\\s+)?)?\\b(${PIECES})\\s+(?:[a-z]+\\s+)?on\\s+([a-h][1-8])\\b`, 'gi'))) {
+    const fits = (type: string, color: string) => PIECE_NAME[type] === piece.toLowerCase() && (!who || /your/i.test(who) === (color === me))
+    const now = board.get(square as Move['to'])
+    if (!(now && fits(now.type, now.color)) && !(!before && moves.some((m) => m.to === square && fits(m.piece, m.color)))) out.push(`says "${all}", but that piece isn't there`)
+  }
+  for (const [all, square] of text.matchAll(/\b(?:yours|theirs|on)\s+(?:on\s+)?([a-h][1-8])\b/gi)) {
+    if (/yours|theirs/i.test(all) || (before && !board.get(square as Move['to']))) out.push(`says "${all}", but nothing stands there yet`)
+  }
+  return out
+}
 
 /** Everything in a text that the facts don't back up. `about` is null for text about no position in particular. */
 function unproven(text: string, about: Facts | null, numbers: number[], general = false): string[] {
@@ -129,8 +166,14 @@ function unproven(text: string, about: Facts | null, numbers: number[], general 
     if (claim) out.push(`judges the position ("${claim[0]}")`)
     if (/\bfree\b/i.test(text) && !about?.free) out.push('calls something free')
     if (GUARD.test(text) && !about?.free) out.push('says what is or isn\'t protected')
+    const near = NEAR.exec(text)
+    if (near) out.push(`says where pieces stand or look ("${near[0]}")`)
+    const raise = RAISE.exec(text)
+    if (raise) out.push(`says "${raise[0]}", but the better move only keeps the win chance`)
   }
   if (/\b(white|black)\b/i.test(text)) out.push('says White or Black instead of "you" and "they"')
+
+  if (/\bfindings\b|\b(?:the|this|that|each|first|second|third|fourth|fifth|last)\s+finding\b|\b(?:first|second|third|fourth|fifth) position\b/i.test(text)) out.push('talks about findings or numbered positions, which the player never sees')
 
   // Numbers. Win chances are percentages, and only counts go without a sign.
   const rest = text.replace(SAN, ' ')
@@ -163,11 +206,16 @@ export function checkWords(f: Finding, w: Words): string[] {
   for (const k of ['title', 'question', 'hint', 'explanation', 'tip'] as const) out.push(...unproven(w[k], facts, counts, k === 'tip').map((p) => `${k} ${p}`))
   if (sentences(w.explanation) > 2) out.push('explanation has more than 2 sentences')
   if (!w.question.includes('?')) out.push('question doesn\'t ask anything')
+  for (const k of ['title', 'question', 'hint', 'explanation'] as const) out.push(...misplaced(w[k], facts, k !== 'explanation').map((p) => `${k} ${p}`))
   // These show up before the position is solved.
   const { best, played } = facts
-  for (const k of ['question', 'hint'] as const) {
+  const mover = PIECE_NAME[best.piece]
+  for (const k of ['title', 'question', 'hint'] as const) {
     if (w[k].includes(bare(best.san)) || (best.to !== played.to && w[k].includes(best.to))) out.push(`${k} gives the answer away`)
+    // Which piece to move is what the hint is for.
+    else if (k !== 'hint' && best.piece !== played.piece && new RegExp(`(?<!\\btheir )\\b${mover}\\b`, 'i').test(w[k])) out.push(`${k} gives the answer away by naming the ${mover}`)
   }
+  if (!w.question.includes(bare(played.san)) && !new RegExp(`\\b${f.times}\\b`).test(w.question)) out.push('question doesn\'t say which move keeps coming back')
   return out
 }
 
@@ -205,7 +253,14 @@ export function templateDay(step: PlanStep, f?: Finding): PlanDay {
   }
 }
 
-export const describe = (m: Move) => `${m.san} (${moveWords(m)}${m.captured ? ` on ${m.to}` : ''})`
+/** A move with nothing left to work out: whose piece, from where, and what it takes. */
+export function describe(m: Move, mine: boolean): string {
+  const [whose, other] = mine ? ['your', 'their'] : ['their', 'your']
+  const end = m.san.endsWith('#') ? ', checkmate' : m.san.endsWith('+') ? ', with check' : ''
+  if (m.san.startsWith('O-O')) return `${m.san}: ${mine ? 'you castle' : 'they castle'}${end}`
+  const act = m.captured ? `takes ${other} ${PIECE_NAME[m.captured]} on ${m.isEnPassant() ? `${m.to[0]}${m.from[1]}` : m.to}` : `goes to ${m.to}`
+  return `${m.san}: ${whose} ${PIECE_NAME[m.piece]} on ${m.from} ${act}${m.promotion ? ` and becomes a ${PIECE_NAME[m.promotion]}` : ''}${end}`
+}
 
 /** The words that were written for a player's habits, and the week plan that goes with them. */
 export interface Coaching {

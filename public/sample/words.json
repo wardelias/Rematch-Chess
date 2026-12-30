@@ -30,7 +30,7 @@
   },
   "rn1qkbnr/pp1bpppp/8/1B1Q4/8/8/PPPP1PPP/RNB1K1NR b KQkq -|g8f6": {
    "title": "Right piece, wrong square",
-   "question": "Nf6 again, 4 of 4 times. What is their queen looking at?",
+   "question": "Nf6 again, 4 of 4 times. What does their queen do next?",
    "hint": "Same kind of piece, other side of the board.",
    "explanation": "Nf6 lets their queen take the pawn on b7, and your win chance drops from 47% to 26%. Nc6 keeps the 47%.",
    "tip": "When their queen comes out early, check what it can take first."

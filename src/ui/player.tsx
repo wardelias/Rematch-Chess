@@ -60,8 +60,8 @@ export function PlayerProvider({ id, children }: { id: string; children: ReactNo
   }, [id, known, timeClass])
 
   const games = useSavedGames(id, timeClass)
-  const { coach, checked } = useProgress()
-  const words = useWords(id, checked ? coach : null)
+  const { coach, settled } = useProgress()
+  const words = useWords(id, settled ? coach : null)
   const value = useMemo<PlayerData>(() => ({
     id, name: player?.name ?? id, sample: false, timeClass, games, coach, words, error,
     setTimeClass(tc) {
@@ -73,16 +73,16 @@ export function PlayerProvider({ id, children }: { id: string; children: ReactNo
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
-/** Shows saved words at once and asks for new ones when every habit has been checked. */
-function useWords(id: string, checked: CoachData | null) {
+/** Shows saved words at once and asks for new ones once the habits to work on first are known. */
+function useWords(id: string, settled: CoachData | null) {
   const [words, setWords] = useState<Coaching | null>(null)
   useEffect(() => { loadWords(id).then(setWords, () => {}) }, [id])
-  const ready = checked !== null
+  const ready = settled !== null
   useEffect(() => {
     if (!ready) return
     const abort = new AbortController()
     // Without an answer the app's own text stays, so there's nothing to report.
-    fetchWords(id, topHabits(checked.habits), abort.signal).then((w) => { if (w && !abort.signal.aborted) setWords(w) }, () => {})
+    fetchWords(id, topHabits(settled.habits), abort.signal).then((w) => { if (w && !abort.signal.aborted) setWords(w) }, () => {})
     return () => abort.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, ready])

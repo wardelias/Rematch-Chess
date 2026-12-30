@@ -56,7 +56,7 @@ Claude (Haiku 5.5) writes the words, and nothing else. It never judges a positio
 
 1. **Facts in.** For up to five repeated mistakes, the server gets the position, the move played, the best move, the reply, the win chances and the counts. No username and no games. It plays the moves through itself and refuses anything that isn't legal chess.
 2. **Words out.** Claude returns a title, a question, a hint, an explanation and a tip for each, plus the week plan.
-3. **Check.** Code rejects text that names a move, square, piece or number that isn't in the facts, that judges the position, gives the answer away or sounds insulting. Claude gets one more try. After that, the app uses its own text.
+3. **Check.** Code rejects text that names a move, square, piece or number that isn't in the facts, that judges the position, gets wrong whose piece it is or where it stands, gives the answer away or sounds insulting. Claude gets one more try. After that, the app uses its own text.
 
 Without the AI everything still works with the app's own text. The sample player never calls it: its text is stored in `public/sample/words.json` and passes the same checks.
 

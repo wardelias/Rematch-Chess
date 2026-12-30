@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { checkDay, checkWords, findingOf, planDay, planSteps, readFinding, templateDay, templateWords, weekPlan, wordsFor, type Finding, type Words } from '../src/core/coach.ts'
 import type { CoachData, Habit } from '../src/core/habits.ts'
 import { topHabits } from '../src/core/habits.ts'
-import { buildPrompt, cost, handleCoach, REPORTS_PER_VISITOR, WORST, type Draft, type Setup, type Store } from '../src/server/coach.ts'
+import { buildPrompt, EXAMPLES, cost, handleCoach, REPORTS_PER_VISITOR, WORST, type Draft, type Setup, type Store } from '../src/server/coach.ts'
 import sample from '../public/sample/coach.json'
 import sampleWords from '../public/sample/words.json'
 
 const FREE: Finding = { fen: 'rnbqk1nr/pppp1ppp/8/2b1p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', played: 'c3', best: 'Nxe5', reply: 'Nf6', before: 65, after: 56, times: 20, visits: 20 }
 const BLOCK: Finding = { fen: 'r1bqk2r/pppp1ppp/2n5/4P3/1b1P2n1/5N2/PP3PPP/RNBQKB1R w KQkq - 1 7', played: 'Bd2', best: 'Nc3', reply: 'Bxd2+', before: 67, after: 56, times: 10, visits: 11 }
+const KNIGHT: Finding = { fen: 'rn1qkbnr/pp1bpppp/8/1B1Q4/8/8/PPPP1PPP/RNB1K1NR b KQkq - 0 6', played: 'Nf6', best: 'Nc6', reply: 'Qxb7', before: 47, after: 26, times: 4, visits: 4 }
 const GOOD: Words = {
   title: 'The pawn you keep ignoring', question: 'c3 again, 20 of 20 times. Did you see what\'s free?', hint: 'Your knight is hungry.',
   explanation: 'c3 leaves a free pawn on the board. Knight takes pawn keeps you at 65% instead of 56%.', tip: 'Before you build anything, look for pieces nobody protects.',
@@ -29,25 +30,25 @@ describe('checking the AI\'s words', () => {
     ['a number that isn\'t in the facts', { explanation: 'It costs you 9% every time.' }],
     ['a calculated number of points', { explanation: 'It costs you 20 points.' }],
     ['a count used as a win chance', { explanation: 'Your win chance is 20%.' }],
-    ['a win chance used as a count', { question: 'You did this 65 times. Why?' }],
+    ['a win chance used as a count', { question: 'You played c3 65 times. Why?' }],
     ['a number written as a word', { explanation: 'It costs you two pawns.' }],
     ['checkmate', { explanation: 'It walks into checkmate.' }],
     ['a check', { explanation: 'They answer with check.' }],
     ['a judgment', { explanation: 'It attacks their king.' }],
     ['a fork', { explanation: 'The knight forks things.' }],
     ['an insult', { title: 'That was stupid' }],
-    ['White instead of you', { question: 'What should White do?' }],
+    ['White instead of you', { question: 'c3 again. What should White do?' }],
     ['three sentences', { explanation: 'No. Not that. Take the pawn.' }],
-    ['the answer in the question', { question: 'Have you seen Nxe5?' }],
+    ['the answer in the question', { question: 'c3 again. Have you seen Nxe5?' }],
     ['the answer in the hint', { hint: 'Something on e5 is free.' }],
-    ['no question', { question: 'Find the free pawn.' }],
+    ['no question', { question: 'c3 again. Find the free pawn.' }],
     ['a link', { tip: 'See www.example.com for more.' }],
     ['too much text', { title: 'A title that goes on and on and on and on and on' }],
     ['nothing', { tip: '  ' }],
   ])('rejects %s', (_, change) => expect(wrong(change)).not.toEqual([]))
 
   it('only says every time when it was every time', () => {
-    expect(wrong({ question: 'You do this every time. Why?' })).toEqual([])
+    expect(wrong({ question: 'You play c3 every time. Why?' })).toEqual([])
     const block: Words = { title: 'The polite trade', question: 'You answer with Bd2 every time. Why?', hint: 'Block with another piece.', explanation: 'Bd2 lets them swap bishops with check.', tip: 'Compare every block.' }
     expect(checkWords(BLOCK, block).join()).toContain('always')
     expect(checkWords(BLOCK, { ...block, question: 'You answer with Bd2 in 10 of 11 games. Why?' })).toEqual([])
@@ -55,6 +56,37 @@ describe('checking the AI\'s words', () => {
 
   it('only calls a piece free when nothing can take back', () => {
     expect(checkWords(BLOCK, { ...GOOD, question: 'What is free here?', hint: 'Look again.', explanation: 'Nc3 keeps you at 67%.' }).join()).toContain('free')
+  })
+
+  // Claude's first real answer said all of this. Every move and number was right.
+  it.each<[string, Finding, Partial<Words>, string]>([
+    ['names the wrong owner', KNIGHT, { question: 'Nf6 again. Your queen is after the b7 pawn, so what should you do?' }, 'no such piece of the player'],
+    ['puts a piece where it isn\'t yet', BLOCK, { question: 'Bd2 again? Their bishop sits close to yours on d2.' }, 'nothing stands there yet'],
+    ['says where a piece looks', KNIGHT, { question: 'Nf6 again. What is their queen eyeing?' }, 'says where pieces stand or look'],
+    ['gives the answer away in the title', FREE, { title: 'Grab the pawn with your knight' }, 'title gives the answer away'],
+    ['gives the answer away in the question', FREE, { question: 'c3 again. Can your knight do better?' }, 'question gives the answer away'],
+    ['lets the better move raise the chances', FREE, { explanation: 'c3 drops you to 56%. Nxe5 takes that pawn and lifts you to 65%.' }, 'only keeps the win chance'],
+    ['asks about nothing in particular', FREE, { question: 'Which move is better here?' }, 'which move keeps coming back'],
+  ])('rejects words that %s', (_, f, change, why) => {
+    const plain: Words = { title: 'That one again', question: `${f.played} again. Seen it?`, hint: 'Take your time.', explanation: `${f.played} drops you to ${f.after}%. ${f.best} keeps you at ${f.before}%.`, tip: 'Take a second look before you move.' }
+    expect(checkWords(f, plain)).toEqual([])
+    expect(checkWords(f, { ...plain, ...change }).join()).toContain(why)
+  })
+
+  it('lets pieces stand where they are, or where the moves put them', () => {
+    expect(wrong({ explanation: 'c3 leaves their pawn on e5 alone. Your knight on f3 takes it and keeps you at 65%.' })).toEqual([])
+    expect(wrong({ explanation: 'c3 lets their knight on f6 join in. Nxe5 keeps you at 65%.' })).toEqual([])
+    expect(wrong({ explanation: 'c3 leaves your pawn on e5 alone. Nxe5 keeps you at 65%.' })).not.toEqual([])
+  })
+
+  it('shows the AI only examples that follow the rules', () => {
+    for (const e of EXAMPLES) expect(checkWords(e.finding, e.words)).toEqual([])
+  })
+
+  it('never talks about findings the player can\'t see', () => {
+    const [habit] = planSteps(1)
+    expect(checkDay(habit, FREE, { title: 'Practise the first position', text: 'Go back to the position from the first finding.' })).not.toEqual([])
+    expect(checkDay(habit, FREE, { title: 'Back to c3', text: 'Keep finding the better move until it feels normal.' })).toEqual([])
   })
 
   it('checks plan days against the finding they are about', () => {
@@ -177,7 +209,9 @@ describe('writing a report', () => {
 
   it('sends only the facts', () => {
     const prompt = buildPrompt([FREE, BLOCK], { findings: [0, 1], days: [0, 1, 2, 3, 4, 5, 6] })
-    expect(prompt).toContain('Nxe5 (knight takes the pawn on e5), for free')
+    expect(prompt).toContain('Nxe5: your knight on f3 takes their pawn on e5, for free')
+    expect(prompt).toContain('Bxd2+: their bishop on b4 takes your bishop on d2, with check')
+    expect(prompt).toContain('the position where they keep playing Bd2')
     expect(prompt).toContain('played 10 of the 11 times')
     expect(prompt).not.toContain('chess.com')
   })

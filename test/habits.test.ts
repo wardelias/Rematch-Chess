@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Chess } from 'chess.js'
 import { MISTAKE } from '../src/core/analyze.ts'
-import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, isCurrent, track, trackHabits, type CoachData, type Habit, type Visit } from '../src/core/habits.ts'
+import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, settledAfter, isCurrent, track, trackHabits, type CoachData, type Habit, type Visit } from '../src/core/habits.ts'
 import { findLeaks, openingScores, toPast, type PastGame } from '../src/core/history.ts'
 import { habitHeadline } from '../src/core/story.ts'
 import { positionKey } from '../src/core/training.ts'
@@ -98,6 +98,21 @@ describe('finding habits', () => {
     C3.split(' ').forEach((m) => c.move(m))
     expect(engine.asked.filter((a) => a.key === positionKey(c.fen())).map((a) => a.depth)).toEqual([8, 12, 18, 20])
     expect(DEEP.depth).toBeGreaterThanOrEqual(18)
+  })
+  it('knows the top habits long before every move is checked', async () => {
+    // One habit, and plenty of harmless moves that have to be checked as well.
+    const lines = ['d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6', 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7', 'c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2 Nb6 Nf3 Nc6 O-O Be7', 'e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 cxd4', 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6']
+    const repeats = await findRepeats([...times(5, C3), ...lines.flatMap((l) => [...times(3, l), ...times(3, l).map((g) => ({ ...g, side: 'b' as const }))])])
+    expect(repeats.length).toBeGreaterThan(settledAfter(1) + 3)
+    const at: [number, string[]][] = []
+    const { habits, checks } = await confirmHabits(repeats, fakeEngine(c3Costs(65)), { onSettled: (done, found) => at.push([done, found.map((h) => h.mistake.san)]) })
+    expect(at).toEqual([[settledAfter(1) + 1, ['c3']]])
+    expect(habits.map((h) => h.mistake.san)).toEqual(['c3'])
+    expect(Object.keys(checks)).toHaveLength(repeats.length)
+    // Saved answers say nothing about what's still to come.
+    let again = 0
+    await confirmHabits(repeats, fakeEngine(c3Costs(65)), { checks, onSettled: () => again++ })
+    expect(again).toBe(0)
   })
   it('doesn\'t ask the engine twice', async () => {
     const repeats = await findRepeats(times(3, C3))

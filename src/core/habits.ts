@@ -236,10 +236,16 @@ export interface Checker extends Evaluator {
   leave?(checked: number, habits: Habit[]): boolean
 }
 
+/**
+ * The costliest-looking moves are checked first, so the top habits stop changing long before the list is done.
+ * This many checks in a row without a change is enough to work with them, and more while there are fewer than five.
+ */
+export const settledAfter = (habits: number) => (habits >= 5 ? 15 : 60)
+
 /** Rechecks repeats with the engines and keeps the ones that really cost something. */
 export async function confirmHabits(
   repeats: Repeat[], engines: Checker | Checker[],
-  opts: { checks?: Checks; signal?: AbortSignal; onProgress?(done: number, habits: Habit[], checks: Checks): void } = {},
+  opts: { checks?: Checks; signal?: AbortSignal; onProgress?(done: number, habits: Habit[], checks: Checks): void; onSettled?(done: number, habits: Habit[], checks: Checks): void } = {},
 ): Promise<{ habits: Habit[]; checks: Checks }> {
   const old = opts.checks ?? {}
   const checks: Checks = {}
@@ -277,6 +283,19 @@ export async function confirmHabits(
   }
 
   const guess = new Map<Repeat, number>()
+  let leaders = ''
+  let quiet = 0
+  let settled = false
+  /** Counts the checks since the top habits last changed. Known answers don't say anything about what's still to come. */
+  const settle = (fresh: boolean) => {
+    const five = topHabits(top()).map((h) => h.id)
+    const now = five.join()
+    quiet = now !== leaders ? 0 : fresh ? quiet + 1 : quiet
+    leaders = now
+    if (settled || !five.length || quiet < settledAfter(five.length)) return
+    settled = true
+    opts.onSettled?.(done, top(), checks)
+  }
 
   const look = (engine: Checker, fen: string) => {
     const key = positionKey(fen)
@@ -305,7 +324,9 @@ export async function confirmHabits(
     } else if (c.deep && c.cost >= HABIT_COST) c = await judgeOthers(r, c, engine)
     if (c.deep && c.cost >= HABIT_COST) found.set(r, toHabit(r, then, c))
     checks[r.id] = c
-    opts.onProgress?.(++done, top(), checks)
+    done++
+    opts.onProgress?.(done, top(), checks)
+    settle(!old[r.id])
   }
 
   // Everything gets checked. What looks costliest at a glance goes first.

@@ -11,6 +11,34 @@ export interface Answer { words: (Words | null)[]; plan: (PlanDay | null)[] }
 /** Asks the model. Null when there's no usable answer. */
 export type Ask = (prompt: string) => Promise<Draft | null>
 
+/** What the AI gets to see of a finding, with nothing left to work out from the board. */
+function factsFor(f: Finding) {
+  const x = factsOf(f)!
+  return {
+    fen: f.fen, played: describe(x.played, true), better: describe(x.best, true) + (x.free ? ', for free' : ''), reply: x.reply && describe(x.reply, false),
+    in_check: x.inCheck, win_chance_with_better_move: `${f.before}%`, win_chance_after_played_move: `${f.after}%`,
+    count: `played ${f.times} of the ${f.visits} times this position came up`,
+  }
+}
+
+/** The voice, shown on two well-known positions. They pass the same rules as everything else. */
+export const EXAMPLES: { finding: Finding; words: Words }[] = [
+  {
+    finding: { fen: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2', played: 'g6', best: 'Nc6', reply: 'Qxe5+', before: 53, after: 10, times: 6, visits: 7 },
+    words: {
+      title: 'The panic push', question: 'g6 again, 6 of 7 times. Very brave. What does their queen eat next?', hint: 'Skip the pawns. Bring a knight to the party.',
+      explanation: 'g6 lets their queen take your pawn on e5 with check, and you drop to 10%. Nc6 keeps you at 53%.', tip: 'When their queen comes out early, find what it can take before you chase it.',
+    },
+  },
+  {
+    finding: { fen: 'r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4', played: 'Nxe5', best: 'Nxd4', reply: 'Qg5', before: 60, after: 45, times: 5, visits: 8 },
+    words: {
+      title: 'The pawn with a hook in it', question: 'You\'ve gone for Nxe5 in 5 of 8 games. What if that snack is bait?', hint: 'Right knight, wrong meal.',
+      explanation: 'Nxe5 takes a pawn, then their queen comes to g5 and you\'re down to 45%. Nxd4 takes a knight instead and keeps the 60%.', tip: 'When a pawn looks like a gift, ask what they play next.',
+    },
+  },
+]
+
 export const SYSTEM = `You write the words for Rematch, a chess training game. The coach is a friendly rook who talks to players rated around 1000.
 
 A chess engine has already found every fact. You only put the facts into words. You never judge a position yourself.
@@ -21,18 +49,26 @@ Rules that a program checks. Text that breaks one is thrown away:
 - Don't say what is attacked, defended, trapped, pinned, forked, weak or winning. Say a piece is free or unprotected only when the facts say "for free".
 - Say "always" or "every time" only when the move was played every time.
 - Say "you" for the player and "they" for the opponent, never White or Black.
-- question and hint are shown before the player has solved the position, so they must not name the better move or the square it goes to. The question ends with a question mark.
-- explanation has at most 2 sentences. It says what the played move allowed and what the better move does, using only the facts.
+- Say "your" and "their" about a piece exactly as the facts do. Say where a piece stands only if the facts give that square, and never where it looks or what it's near.
+- title, question and hint are shown before the player has solved the position. They must not name the better move or the square it goes to. Only the hint may say which piece to move.
+- question names the played move, says how often it was played, and then asks something short that makes the player curious. It doesn't describe the board.
+- explanation has at most 2 sentences. First what the played move lets them do and the win chance after it, then that the better move keeps the win chance. The better move never raises it.
 - tip is one general habit to take into real games, with no numbers.
+- In the week plan, name a position by the move the player keeps playing there. The player never sees the finding numbers.
 
-Style: plain, direct, warm, a little funny. Short sentences. Tease the move, never the player. No insults, no emoji, no exclamation marks in a row, no chess jargon.
+Style: plain, direct, warm, a little funny, like a friend watching over your shoulder. Every title is a small joke about the move, not a description. Short sentences. Tease the move, never the player. No insults, no emoji, no exclamation marks in a row, no chess jargon.
+
+Two examples of the voice. Write new jokes, don't reuse these:
+${EXAMPLES.map((e) => JSON.stringify({ facts: factsFor(e.finding), words: e.words })).join('\n')}
 
 Longest allowed, in characters: ${Object.entries(WORD_LIMITS).map(([k, n]) => `${k} ${n}`).join(', ')}. For a plan day: ${Object.entries(DAY_LIMITS).map(([k, n]) => `${k} ${n}`).join(', ')}.`
 
-const TASK: Record<PlanStep['kind'], string> = {
-  habit: 'practise the position of finding ', five: 'play "Today\'s 5": 5 positions from their own games, where old misses come back',
+const TASK: Record<Exclude<PlanStep['kind'], 'habit'>, string> = {
+  five: 'play "Today\'s 5": 5 positions from their own games, where old misses come back',
   boss: 'fight a boss: every solved position takes a bite out of it', real: 'play real games, then come back so Rematch can check whether the old moves are gone',
 }
+
+const task = (step: PlanStep, findings: Finding[]) => (step.kind === 'habit' ? `practise finding ${step.finding + 1}, the position where they keep playing ${findings[step.finding].played}` : TASK[step.kind])
 
 export const SCHEMA = {
   type: 'object',
@@ -66,19 +102,12 @@ export function buildPrompt(findings: Finding[], need: { findings: number[]; day
   const steps = planSteps(findings.length)
   const used = new Set([...need.findings, ...need.days.flatMap((d) => steps[d].finding ?? [])])
   const facts = [...used].sort().map((i) => {
-    const f = findings[i]
-    const x = factsOf(f)!
-    return {
-      finding: i + 1, fen: f.fen,
-      played: describe(x.played), better: describe(x.best) + (x.free ? ', for free' : ''), reply: x.reply && describe(x.reply),
-      in_check: x.inCheck, win_chance_with_better_move: `${f.before}%`, win_chance_after_played_move: `${f.after}%`,
-      count: `played ${f.times} of the ${f.visits} times this position came up`,
-    }
+    return { finding: i + 1, ...factsFor(findings[i]) }
   })
   return [
     `Facts:\n${JSON.stringify(facts, null, 1)}`,
     need.findings.length ? `Write title, question, hint, explanation and tip for finding ${need.findings.map((i) => i + 1).join(', ')}.` : 'Leave findings empty.',
-    need.days.length ? `Write these days of the week plan:\n${need.days.map((d) => `Day ${d + 1}: ${TASK[steps[d].kind]}${steps[d].kind === 'habit' ? steps[d].finding! + 1 : ''}.`).join('\n')}\nDon't write the day number in the text.` : 'Leave plan empty.',
+    need.days.length ? `Write these days of the week plan:\n${need.days.map((d) => `Day ${d + 1}: ${task(steps[d], findings)}.`).join('\n')}\nDon't write the day number in the text.` : 'Leave plan empty.',
     ...(problems.length ? [`Your last answer was thrown away because of this. Avoid it now:\n${problems.map((p) => `- ${p}`).join('\n')}`] : []),
   ].join('\n\n')
 }
@@ -133,7 +162,7 @@ export interface Setup {
 }
 
 /** Raise this when the prompt changes, so old reports aren't reused. */
-const VERSION = 1
+const VERSION = 2
 const DAY = 86_400
 export const REPORTS_PER_VISITOR = 5
 const MAX_BODY = 8_000

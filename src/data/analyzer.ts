@@ -25,15 +25,15 @@ export interface Progress {
   /** Seconds of real time per game, over recent games. */
   pace: number | null
   coach: CoachData | null
-  /** Every repeated move has been checked on this visit, new games included. */
-  checked: boolean
+  /** The habits to work on first are known on this visit, new games included. The rest of the check may still be running. */
+  settled: boolean
 }
 
 /** Habits are looked for in rapid and blitz together, whichever of the two is open. */
 const habitClasses = (tc: TimeClass): TimeClass[] => (tc === 'rapid' || tc === 'blitz' ? ['rapid', 'blitz'] : [tc])
 const coachKey = (player: string, tc: TimeClass) => `${player}|${habitClasses(tc).join('+')}`
 
-const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null, coach: null, checked: false }
+const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null, coach: null, settled: false }
 
 /** Runs the engines for one player at a time and saves each game as soon as it is finished. */
 class Analyzer {
@@ -131,15 +131,23 @@ class Analyzer {
     }
     let last = performance.now()
     let shown = known.length
-    const confirm = (repeats: Repeat[], old: Checks, total: number) => confirmHabits(repeats, engines, {
+    const keepKnown = (found: Habit[]) => {
+      const now = new Set(found.map((h) => h.id))
+      return [...found, ...known.filter((h) => !now.has(h.id))]
+    }
+    const confirm = (repeats: Repeat[], old: Checks, total: number, full: boolean) => confirmHabits(repeats, engines, {
       checks: old, signal,
+      onSettled: (done, found, checks) => {
+        if (!full) return
+        void save(keepKnown(found), { done, total }, { ...old, ...checks })
+        this.set({ settled: true })
+      },
       onProgress: (done, found, checks) => {
         // A new find shows at once. Otherwise this only keeps the count moving.
         if (performance.now() - last < 1500 && found.length <= shown) return
         last = performance.now()
         shown = Math.max(shown, found.length)
-        const now = new Set(found.map((h) => h.id))
-        void save([...found, ...known.filter((h) => !now.has(h.id))], { done, total }, { ...old, ...checks })
+        void save(keepKnown(found), { done, total }, { ...old, ...checks })
       },
     })
     let old: Checks = saved?.checks ?? {}
@@ -148,15 +156,15 @@ class Analyzer {
     else {
       // The first visit starts with the moves played most, which is where the headline comes from. The full search runs meanwhile.
       const common = (await findRepeats(games, { common: true, signal })).filter((r) => r.seen.filter((v) => v.uci === r.uci).length >= EARLY_SIGN)
-      const [repeats, first] = await Promise.all([findRepeats(games, { keep, signal }), confirm(common, old, common.length)])
+      const [repeats, first] = await Promise.all([findRepeats(games, { keep, signal }), confirm(common, old, common.length, false)])
       all = repeats
       old = first.checks
     }
-    const { habits, checks } = await confirm(all, old, all.length)
+    const { habits, checks } = await confirm(all, old, all.length, true)
     signal.throwIfAborted()
     await save(habits, null, checks)
     signal.throwIfAborted()
-    this.set({ checked: true })
+    this.set({ settled: true })
   }
 
   private async work(player: string, timeClass: TimeClass, signal: AbortSignal) {
