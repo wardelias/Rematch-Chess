@@ -9,7 +9,8 @@ import type { UciEngine } from '../core/uci.ts'
 import { ARROW, Board, type BoardArrow } from './Board.tsx'
 import { Chance } from './Chance.tsx'
 import { dayAway, opponentName, plural, seconds, shortDate } from './format.ts'
-import { makeJudge, playOn, still, toArrow, told, wait } from './moves.ts'
+import { finished, makeJudge, playOn, still, toArrow, told, wait, type Played } from './moves.ts'
+import { canPlayOut, PlayOut } from './PlayOut.tsx'
 import { Rook, type Mood } from './Rook.tsx'
 import { play } from './sound.ts'
 import { capital, moveWords, PIECE_NAME, replyWords, TEASE } from './words.ts'
@@ -25,8 +26,10 @@ const STAGES = ['You played', 'Why it failed', 'Better move']
 const PRAISE = ['Yes!', 'Got it!', 'Nice find!', 'That\'s it!', 'Sharp!']
 
 /** One position to solve: find the move, see the reply when it's wrong, look back when it's done. */
-export function Solve({ puzzle, lead, getEngine, onAnswer, onNext, next = 'Next', inline }: {
+export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next = 'Next', inline }: {
   puzzle: Puzzle; lead: Lead | null; getEngine(): Promise<UciEngine>; onAnswer(o: Outcome): Promise<Date>; onNext(): void; next?: string
+  /** The position was played out and the advantage kept. */
+  onKept?(): void
   /** Part of a longer page, not a screen of its own. */
   inline?: boolean
 }) {
@@ -37,6 +40,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onNext, next = 'Next'
   const [due, setDue] = useState<Date | null>(null)
   const [failed, setFailed] = useState(false)
   const helped = useRef(false)
+  const [out, setOut] = useState<Played | null>(null)
   const judge = useMemo(() => makeJudge(puzzle, getEngine), [puzzle, getEngine])
 
   // Look deeper than the report did while the player thinks. Habits have had an even deeper look already.
@@ -127,8 +131,10 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onNext, next = 'Next'
   const tried = step.at === 'checking' || step.at === 'wrong' || step.at === 'right' ? playOn(m.fen, step.uci)! : null
   const reply = step.at === 'wrong' && step.reply ? playOn(tried!.fen, step.reply) : null
 
-  // The number would give away how good the position is, so it only shows once there's a move on the board.
-  const hidden = !tries && !tried && !answered
+  const goOn = step.at === 'right' && !step.shown && !inline && canPlayOut(step.chance) && !finished(tried!.fen)
+
+  // The number would give away how good the position is, so it only shows once a move has been judged.
+  const hidden = !tries && !answered
   const chance = Math.round(frame ? frame.chance : step.at === 'wrong' || step.at === 'right' ? step.chance : m.before)
   const view = frame ?? (reply ? { fen: reply.fen, last: reply.uci, tone: 'bad' as const, arrows: [toArrow(reply.uci, ARROW.played)] }
     : tried ? { fen: tried.fen, last: tried.uci, tone: step.at === 'right' ? 'good' as const : undefined, arrows: [] }
@@ -173,10 +179,13 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onNext, next = 'Next'
   const nextButton = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (answered) nextButton.current?.focus({ preventScroll: true }) }, [answered])
 
+  if (out && step.at === 'right') {
+    return <PlayOut fen={out.fen} uci={out.uci} side={m.side} start={step.chance} getEngine={getEngine} onKept={() => onKept?.()} onNext={onNext} next={next} />
+  }
   return (
     <div className="play" data-inline={inline || undefined}>
       <div className="play-board">
-        <Chance value={hidden ? null : chance} />
+        <Chance value={hidden ? null : chance} from={step.at === 'right' ? m.after : m.before} />
         <Board fen={view.fen} side={m.side} last={view.last} tone={view.tone} arrows={view.arrows}
           hints={step.at === 'ask' ? [best.slice(0, 2), best.slice(2, 4)].slice(0, hint) : []}
           shake={step.at === 'wrong' && !step.close} burst={step.at === 'right' && !step.shown ? step.uci.slice(2, 4) : null}
@@ -200,6 +209,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onNext, next = 'Next'
             </div>
           )}
           {step.at === 'right' && <button onClick={() => lookBack()}>What happened?</button>}
+          {goOn && <button onClick={() => { play('move'); setOut(tried) }}>Play it out</button>}
           {step.at === 'wrong' && <button className="primary" onClick={() => setStep({ at: 'ask' })}>Try again</button>}
           {(step.at === 'ask' || step.at === 'intro') && hint < 2 && <button className="primary" onClick={giveHint}>{hint ? 'Bigger hint' : 'Hint'}</button>}
           {(step.at === 'ask' || step.at === 'wrong') && tries >= TRIES && <button onClick={() => finish(best, m.before, true)}>Show me</button>}
