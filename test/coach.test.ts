@@ -67,10 +67,17 @@ describe('checking the AI\'s words', () => {
     ['gives the answer away in the question', FREE, { question: 'c3 again. Can your knight do better?' }, 'question gives the answer away'],
     ['lets the better move raise the chances', FREE, { explanation: 'c3 drops you to 56%. Nxe5 takes that pawn and lifts you to 65%.' }, 'only keeps the win chance'],
     ['asks about nothing in particular', FREE, { question: 'Which move is better here?' }, 'which move keeps coming back'],
+    ['say left or right', KNIGHT, { hint: 'Move the knight on the far right.' }, 'says "far right"'],
+    ['name a square color', BLOCK, { hint: 'Your dark-squared bishop can rest.' }, 'says "dark-squared"'],
+    ['invent what a move prevents', KNIGHT, { hint: 'Find the knight move that stops the queen.' }, 'says what a move prevents'],
   ])('rejects words that %s', (_, f, change, why) => {
     const plain: Words = { title: 'That one again', question: `${f.played} again. Seen it?`, hint: 'Take your time.', explanation: `${f.played} drops you to ${f.after}%. ${f.best} keeps you at ${f.before}%.`, tip: 'Take a second look before you move.' }
     expect(checkWords(f, plain)).toEqual([])
     expect(checkWords(f, { ...plain, ...change }).join()).toContain(why)
+  })
+
+  it('lets a check be stopped', () => {
+    expect(checkWords(BLOCK, { title: 'The polite trade', question: 'Bd2 again, 10 of 11 times. What else stops the check?', hint: 'Block with another piece.', explanation: 'Bd2 lets them swap bishops with check.', tip: 'Compare every block.' })).toEqual([])
   })
 
   it('lets pieces stand where they are, or where the moves put them', () => {
@@ -111,7 +118,7 @@ describe('reading findings from outside', () => {
 })
 
 describe('writing a report', () => {
-  const day = (n: number, text = 'Have fun with it.') => ({ day: n, title: `Go`, text })
+  const day = (n: number, text = `Have fun with it, ${'very '.repeat(n)}much.`) => ({ day: n, title: `Go${'o'.repeat(n)}`, text })
   const draft = (words: Partial<Words> = {}): Draft => ({ findings: [{ finding: 1, ...GOOD, ...words }], plan: [1, 2, 3, 4, 5, 6, 7].map((n) => day(n)) })
   const memory = () => {
     const kept = new Map<string, unknown>()
@@ -140,12 +147,20 @@ describe('writing a report', () => {
     expect(call.mock.calls[1][0]).toContain('Leave plan empty.')
   })
 
+  it('doesn\'t repeat a plan day', async () => {
+    const twice = { ...draft(), plan: draft().plan.map((d) => (d.day === 5 ? { ...d, text: draft().plan[1].text } : d)) }
+    const call = answers(twice, twice)
+    const { plan } = await (await run({ call })).json()
+    expect(plan.map((d: unknown) => d === null)).toEqual([false, false, false, false, true, false, false])
+    expect(call.mock.calls[1][0]).toContain('Day 5: says the same as day 2')
+  })
+
   it('gives up after the second try, so the app uses its own text', async () => {
     const bad = draft({ explanation: 'Try Bc4.' })
     const call = answers(bad, bad, draft())
     const res = await (await run({ call })).json()
     expect(res.words).toEqual([null])
-    expect(res.plan[0]).toEqual({ title: 'Go', text: 'Have fun with it.' })
+    expect(res.plan[0]).toEqual({ title: 'Goo', text: 'Have fun with it, very much.' })
     expect(call).toHaveBeenCalledTimes(2)
   })
 

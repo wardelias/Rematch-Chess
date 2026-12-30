@@ -82,6 +82,10 @@ const GUARD = /\b(undefended|unprotected|unguarded|hang(?:s|ing)?|protect\w*|def
 
 /** Where things stand in relation to each other. Only the engine and the board know that. */
 const NEAR = /\b(close to|next to|near|beside|behind|in front of|eye[sd]|eyeing|aim(?:s|ed|ing)?|star(?:es|ing) at|look(?:s|ing) at|facing|lined up)\b/i
+/** Left and right depend on who's looking, and square colors are easy to get wrong. */
+const SIDE = /\b((?:far|on the|to the|on your|to your) (?:left|right)|(?:left|right)[- ]?(?:most|hand|side|edge|wing)|(?:king|queen)[- ]?side|edge|corner|flank|(?:dark|light)[- ]squared?)\b/i
+/** What a move prevents is the engine's call. Only a check has to be stopped. */
+const STOP = /\b(stop(?:s|ped|ping)?|prevent\w*|block(?:s|ed|ing)?|avoid\w*)\b/i
 /** The better move holds on to the win chance. Nothing raises it. */
 const RAISE = /\b(lift(?:s|ed|ing)?|rais(?:es?|ed|ing)|boost\w*|improv\w*|climb\w*|jump(?:s|ed|ing)?|gain\w*|more chances?|better chances?|higher)\b/i
 
@@ -168,6 +172,10 @@ function unproven(text: string, about: Facts | null, numbers: number[], general 
     if (GUARD.test(text) && !about?.free) out.push('says what is or isn\'t protected')
     const near = NEAR.exec(text)
     if (near) out.push(`says where pieces stand or look ("${near[0]}")`)
+    const side = SIDE.exec(text)
+    if (side) out.push(`says "${side[0]}", which isn't in the facts`)
+    const stop = about && !about.inCheck && STOP.exec(text)
+    if (stop) out.push(`says what a move prevents ("${stop[0]}")`)
     const raise = RAISE.exec(text)
     if (raise) out.push(`says "${raise[0]}", but the better move only keeps the win chance`)
   }

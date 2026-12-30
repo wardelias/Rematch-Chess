@@ -24,7 +24,7 @@
   "rn1qkbnr/pp2pppp/2p5/3pPb2/3P3P/8/PPP2PP1/RNBQKBNR b KQkq -|e7e6": {
    "title": "The door you forgot to close",
    "question": "You've played e6 here 3 of 3 times. What is their pawn about to do?",
-   "hint": "Stop their pawn before it starts running.",
+   "hint": "Their pawn wants to run. Answer with a pawn of your own.",
    "explanation": "After e6 they play g4, and your win chance falls from 47% to 19%. h5 gets there first.",
    "tip": "Before your own pawn move, ask what theirs will be."
   },

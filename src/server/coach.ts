@@ -49,12 +49,13 @@ Rules that a program checks. Text that breaks one is thrown away:
 - Don't say what is attacked, defended, trapped, pinned, forked, weak or winning. Say a piece is free or unprotected only when the facts say "for free".
 - Say "always" or "every time" only when the move was played every time.
 - Say "you" for the player and "they" for the opponent, never White or Black.
-- Say "your" and "their" about a piece exactly as the facts do. Say where a piece stands only if the facts give that square, and never where it looks or what it's near.
+- Say "your" and "their" about a piece exactly as the facts do. Say where a piece stands only if the facts give that square, and never where it looks or what it's near. Never say left, right, side, edge, or dark or light squares.
+- Don't say that a move stops, blocks or prevents something, unless the facts say the player is in check.
 - title, question and hint are shown before the player has solved the position. They must not name the better move or the square it goes to. Only the hint may say which piece to move.
 - question names the played move, says how often it was played, and then asks something short that makes the player curious. It doesn't describe the board.
 - explanation has at most 2 sentences. First what the played move lets them do and the win chance after it, then that the better move keeps the win chance. The better move never raises it.
 - tip is one general habit to take into real games, with no numbers.
-- In the week plan, name a position by the move the player keeps playing there. The player never sees the finding numbers.
+- In the week plan, name a position by the move the player keeps playing there. The player never sees the finding numbers. Word every day differently, in your own words.
 
 Style: plain, direct, warm, a little funny, like a friend watching over your shoulder. Every title is a small joke about the move, not a description. Short sentences. Tease the move, never the player. No insults, no emoji, no exclamation marks in a row, no chess jargon.
 
@@ -112,6 +113,8 @@ export function buildPrompt(findings: Finding[], need: { findings: number[]; day
   ].join('\n\n')
 }
 
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
 /** Asks once, and once more for whatever broke a rule. What's still wrong stays null, and the app uses its own text there. */
 export async function writeCoaching(findings: Finding[], ask: Ask): Promise<Answer> {
   const steps = planSteps(findings.length)
@@ -136,6 +139,8 @@ export async function writeCoaching(findings: Finding[], ask: Ask): Promise<Answ
       const d = draft.plan?.find((x) => x?.day === i + 1)
       const day = d && { title: d.title, text: d.text }
       const wrong = day ? checkDay(steps[i], findings[steps[i].finding ?? -1], day) : ['is missing']
+      const twin = plan.findIndex((p) => p && day && (same(p.title, day.title) || same(p.text, day.text)))
+      if (twin >= 0) wrong.push(`says the same as day ${twin + 1}`)
       if (wrong.length) problems.push(...wrong.map((p) => `Day ${i + 1}: ${p}`))
       else plan[i] = day!
     }
@@ -162,7 +167,7 @@ export interface Setup {
 }
 
 /** Raise this when the prompt changes, so old reports aren't reused. */
-const VERSION = 2
+const VERSION = 3
 const DAY = 86_400
 export const REPORTS_PER_VISITOR = 5
 const MAX_BODY = 8_000
