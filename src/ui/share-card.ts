@@ -4,6 +4,7 @@ import { habitHeadline } from '../core/story.ts'
 import { playOn } from './moves.ts'
 import { PIECE } from './pieces.ts'
 import { moveWords } from '../core/words.ts'
+import logo from './logo.svg'
 
 const W = 1200
 const H = 630
@@ -43,7 +44,7 @@ function wrap(ctx: CanvasRenderingContext2D, words: string, width: number): stri
 const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => {
   const img = new Image()
   img.onload = () => ok(img)
-  img.onerror = () => no(new Error('Couldn\'t draw a piece'))
+  img.onerror = () => no(new Error('Couldn\'t draw the card'))
   img.src = src
 })
 
@@ -116,19 +117,26 @@ export async function drawShareCard(report: Report, habit: Habit | null, name: s
   ctx.fillStyle = C.hot
   ctx.font = display(34)
   ctx.fillText(name, PAD, 118)
+  ctx.font = text(27)
+  const below = wrap(ctx, line, width)
   let big = 76
   let lines: string[]
-  do { ctx.font = display(big); lines = wrap(ctx, title, width) } while ((lines.length > 4 || lines.some((l) => ctx.measureText(l).width > width)) && --big > 40)
+  // The headline gets smaller until everything fits above the logo.
+  const end = () => 148 + big * 0.9 + lines.length * big * 1.08 + (below.length - 1) * 38
+  do { ctx.font = display(big); lines = wrap(ctx, title, width) } while ((lines.length > 4 || end() > H - 112 || lines.some((l) => ctx.measureText(l).width > width)) && --big > 40)
   let y = 142 + big * 0.9
   ctx.fillStyle = C.ink
   for (const l of lines) { ctx.fillText(l, PAD, y); y += big * 1.08 }
   ctx.fillStyle = C.dim
   ctx.font = text(27)
   y += 6
-  for (const l of wrap(ctx, line, width)) { ctx.fillText(l, PAD, y); y += 38 }
+  for (const l of below) { ctx.fillText(l, PAD, y); y += 38 }
 
   ctx.fillStyle = C.dim
   ctx.font = text(20)
-  ctx.fillText('Made with Rematch. Not affiliated with Chess.com.', PAD, H - 40)
+  const mark = await image(logo)
+  const wide = (46 * mark.width) / mark.height
+  ctx.drawImage(mark, PAD, H - 76, wide, 46)
+  ctx.fillText('Not affiliated with Chess.com.', PAD + wide + 24, H - 42)
   return canvas
 }

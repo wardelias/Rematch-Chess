@@ -1,4 +1,4 @@
-# Rematch
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo/rematch-logo-dark-bg.svg"><img src="docs/logo/rematch-logo-light-bg.svg" alt="Rematch" width="360"></picture>
 
 Find the chess mistakes you keep repeating, and fix them on a board. Enter a chess.com username. Rematch reads your last year of games, finds the bad moves you play again and again, and turns them into training.
 

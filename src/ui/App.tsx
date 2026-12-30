@@ -5,6 +5,7 @@ import { Bosses } from './Bosses.tsx'
 import { Coach } from './Coach.tsx'
 import { Games } from './Games.tsx'
 import { Home } from './Home.tsx'
+import { Logo } from './Logo.tsx'
 import { PlayerProvider, SampleProvider, usePlayer } from './player.tsx'
 import { Rook } from './Rook.tsx'
 
@@ -43,14 +44,14 @@ function Shell() {
   return (
     <>
       <nav className="nav" aria-label={`${name}'s pages`}>
-        <Link href="~/" className="wordmark">Rematch</Link>
+        <Link href="~/" className="wordmark"><Logo /></Link>
         {TABS.map((t) => (
           <Link key={t.href} href={t.href} aria-current={t.on(path) ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true"><path d={t.icon} /></svg>{t.label}
           </Link>
         ))}
       </nav>
-      {!board && <header className="top"><Link href="~/" className="wordmark">Rematch</Link></header>}
+      {!board && <header className="top"><Link href="~/" className="wordmark"><Logo /></Link></header>}
       <main>
         {games === null && !coach ? <p className="quiet">Loading games…</p> : (
           <Suspense fallback={<p className="quiet">Setting up the board…</p>}>

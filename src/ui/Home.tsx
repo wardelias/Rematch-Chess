@@ -5,6 +5,7 @@ import { ChessComError, findPlayer } from '../data/chesscom.ts'
 import { db, type SavedPlayer } from '../data/db.ts'
 import { ARROW, Board, type BoardArrow } from './Board.tsx'
 import { TIME_CLASSES } from './format.ts'
+import { Logo } from './Logo.tsx'
 import { playOn, still, toArrow } from './moves.ts'
 import { loadSample } from './player.tsx'
 
@@ -36,7 +37,7 @@ export function Home() {
   return (
     <main className="home">
       <div className="home-head">
-        <p className="wordmark">Rematch</p>
+        <p className="wordmark"><Logo /></p>
         <h1>Replay your blunders. Win this time.</h1>
       </div>
       <Example />
