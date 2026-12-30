@@ -1,18 +1,17 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { RESCUED } from '../core/accept.ts'
-import { topHabits, type Habit } from '../core/habits.ts'
+import { topHabits } from '../core/habits.ts'
 import { findLeaks, openingScores, type OpeningScore } from '../core/history.ts'
 import { buildReport, EARLY_SIGN, type Report } from '../core/report.ts'
 import { habitHeadline } from '../core/story.ts'
-import { allPuzzles, costliest, habitSet, puzzlesFor, unsolved, type Puzzle } from '../core/training.ts'
+import { allPuzzles, costliest, puzzlesFor, unsolved, type Puzzle } from '../core/training.ts'
 import { openingSet } from '../core/trouble.ts'
 import { record } from '../data/schedule.ts'
-import { ARROW, Board } from './Board.tsx'
 import { Details } from './Details.tsx'
-import { dateRange, percent, plural, TIME_CLASSES } from './format.ts'
+import { dateRange, percent, plural } from './format.ts'
+import { Cheer, Habits } from './Habits.tsx'
 import { useEngine, useTraining, type Training } from './hooks.ts'
-import { toArrow } from './moves.ts'
 import { usePlayer } from './player.tsx'
 import { Rook } from './Rook.tsx'
 import { Share } from './Share.tsx'
@@ -29,7 +28,8 @@ export function Coach() {
   // A finding with fewer than ten games behind it is never the headline.
   const lead = habits.find((h) => h.times >= EARLY_SIGN) ?? null
   const verdict = report.verdict.firm ? report.verdict : null
-  const [title, text] = lead ? [habitHeadline(lead), `Same position, same move, ${lead.times === lead.visits ? 'every time' : `${lead.times} of ${lead.visits} times`} in the last 12 months. Fix it here, then watch for it in your next games.`]
+  const fixed = lead && training?.progress.get(lead.key)?.solved
+  const [title, text] = lead ? [habitHeadline(lead), `Same position, same move, ${lead.times === lead.visits ? 'every time' : `${lead.times} of ${lead.visits} times`} in the last 12 months. ${fixed ? 'You\'ve fixed it on the board. Now Rematch checks your next real games for it.' : 'Fix it here, then watch for it in your next games.'}`]
     : verdict ? [verdict.title, verdict.detail]
       : loading ? ['Reading your games…', 'The first findings show up here in a moment.']
         : !report.games ? ['Nothing to read yet', 'Play a few rated games, or pick another time control.']
@@ -37,6 +37,7 @@ export function Coach() {
             : ['Still getting to know you', report.verdict.detail]
   return (
     <>
+      {training && <Cheer training={training} />}
       <div className="hero">
         <Rook mood="ok" />
         <div><h1>{title}</h1><p className="lead">{text}</p></div>
@@ -48,7 +49,7 @@ export function Coach() {
         </div>
       )}
       <Status />
-      <Habits habits={habits} training={training} />
+      <Habits training={training} />
       {training && report.games > 0 && <Costliest report={report} training={training} headline={lead !== null} />}
       <div className="two">
         <Openings />
@@ -56,42 +57,6 @@ export function Coach() {
       </div>
       {report.games > 0 && !loading && <Details report={report} />}
     </>
-  )
-}
-
-/** With this many games, having no repeated mistake means something. */
-const MANY = 200
-
-function Habits({ habits, training }: { habits: Habit[]; training: Training | null }) {
-  const { coach, sample } = usePlayer()
-  if (!coach?.scanned.games) return null
-  const { checking, scanned } = coach
-  const classes = scanned.classes.map((c) => TIME_CLASSES.find((t) => t.key === c)!.label)
-  return (
-    <section>
-      <h2>Moves you keep repeating</h2>
-      <p className="lead">{classes.join(' and ')}, last 12 months, {plural(scanned.games, 'game')}.</p>
-      {checking && !sample && <p className="basis" role="status">{checking.total ? `Checking your repeated moves with the engine: ${checking.done} of ${checking.total}.` : 'Looking for moves you repeat…'}</p>}
-      {habits.length > 0 ? (
-        <>
-          <ul className="cards">{habits.map((h) => <li key={h.id}><HabitCard habit={h} solved={Boolean(training?.progress.get(h.key)?.solved)} /></li>)}</ul>
-          <Link href="/train/habits" className="button wide">{habits.length === 1 ? 'Fix this habit' : `Fix all ${habits.length}`}</Link>
-        </>
-      ) : !checking && <p className="basis">No costly move that you've repeated three times or more{scanned.games < MANY ? ' yet' : '. That\'s rare, and good'}.</p>}
-    </section>
-  )
-}
-
-function HabitCard({ habit: h, solved }: { habit: Habit; solved: boolean }) {
-  return (
-    <Link href={`/train/${habitSet(h)}`} className="card">
-      <Board small fen={h.mistake.fen} side={h.mistake.side} arrows={[toArrow(h.mistake.uci, ARROW.played), toArrow(h.mistake.bestUci, ARROW.better)]} />
-      <div>
-        <h3>{h.free ? `The free ${h.free}` : h.opening}</h3>
-        <p>You play <b>{h.mistake.san}</b>. Stronger: <b>{h.mistake.bestSan}</b></p>
-        <p>{solved ? <em data-tone="good">Fixed here. Now do it live.</em> : <em data-tone="bad">{h.times} of {h.visits} times</em>}{h.times < EARLY_SIGN && <span className="early">early sign</span>}</p>
-      </div>
-    </Link>
   )
 }
 

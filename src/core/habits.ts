@@ -82,6 +82,37 @@ export interface CoachData {
 /** The habits to work on first: one training set. */
 export const topHabits = (habits: Habit[]) => habits.filter(isCurrent).slice(0, 5)
 
+/** A habit with its story in real games since work on it began. */
+export interface Tracked {
+  habit: Habit
+  /** Null while it hasn't been trained and still shows up. */
+  status: HabitStatus | null
+  since: number
+  /** Trained here, rather than dropped before Rematch ever saw it. */
+  trained: boolean
+}
+
+/** `followed` says when work on each habit began. */
+export function track(habit: Habit, followed: Map<string, number>): Tracked {
+  const started = followed.get(habit.id)
+  const since = started ?? lastPlayed(habit)
+  return { habit, since, trained: started !== undefined, status: started === undefined && isCurrent(habit) ? null : habitStatus(habit, since) }
+}
+
+/**
+ * Splits the habits into the ones still showing up and the ones on their way out.
+ * Trained habits always stay in one of the two, so nothing being worked on disappears.
+ */
+export function trackHabits(habits: Habit[], followed: Map<string, number>): { now: Tracked[]; leaving: Tracked[] } {
+  const all = habits.map((h) => track(h, followed))
+  const top = new Set(topHabits(habits))
+  const rank = (t: Tracked) => (t.trained ? 0 : 2) + (t.status === 'broken' ? 0 : 1)
+  return {
+    now: all.filter((t) => t.status !== 'broken' && (top.has(t.habit) || (t.trained && isCurrent(t.habit)))),
+    leaving: all.filter((t) => t.status === 'broken' || (!isCurrent(t.habit) && (t.trained || t.status === 'improving'))).sort((a, b) => rank(a) - rank(b)),
+  }
+}
+
 export type HabitStatus = 'unseen' | 'still' | 'improving' | 'broken'
 
 const byTime = (a: { endTime: number }, b: { endTime: number }) => a.endTime - b.endTime

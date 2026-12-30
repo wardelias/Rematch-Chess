@@ -1,5 +1,5 @@
 import { review, type Outcome, type Progress } from '../core/review.ts'
-import { db, type SavedCard } from './db.ts'
+import { db, type SavedCard, type SavedPlay } from './db.ts'
 
 const cardKey = (player: string, position: string) => `${player}|${position}`
 // The oldest cards don't say whether they were solved, so those positions come up once more.
@@ -28,4 +28,14 @@ export async function follow(player: string, habit: string, now = Date.now()) {
 export async function loadFollowed(player: string): Promise<Map<string, number>> {
   const rows = await db.follow.where('player').equals(player).toArray()
   return new Map(rows.map((r) => [r.key.slice(player.length + 1), r.since]))
+}
+
+/** Changes the player's saved game state. Runs one change at a time, so none gets lost. */
+export function updatePlay(player: string, change: (p: SavedPlay) => Partial<SavedPlay>): Promise<SavedPlay> {
+  return db.transaction('rw', db.play, async () => {
+    const old = (await db.play.get(player)) ?? { player }
+    const next = { ...old, ...change(old) }
+    await db.play.put(next)
+    return next
+  })
 }

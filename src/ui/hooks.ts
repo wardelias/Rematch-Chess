@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Roster } from '../core/bosses.ts'
 import type { Progress } from '../core/review.ts'
 import type { UciEngine } from '../core/uci.ts'
-import { db } from '../data/db.ts'
+import { db, type SavedPlay } from '../data/db.ts'
 import { startEngine } from '../data/engine-browser.ts'
 import { loadFollowed, loadProgress } from '../data/schedule.ts'
 import { ARROW, type BoardArrow } from './Board.tsx'
@@ -24,11 +24,14 @@ export interface Training {
   /** Habits being worked on, and since when. */
   followed: Map<string, number>
   roster: Roster
+  play: SavedPlay
 }
+
+export const NO_TRAINING: Training = { progress: new Map(), followed: new Map(), roster: [], play: { player: '' } }
 
 export async function loadTraining(id: string): Promise<Training> {
   const [progress, followed, saved] = await Promise.all([loadProgress(id), loadFollowed(id), db.play.get(id)])
-  return { progress, followed, roster: saved?.roster ?? [] }
+  return { progress, followed, roster: saved?.roster ?? [], play: saved ?? { player: id } }
 }
 
 /** What this device knows about the player's training. Null while it loads. */
@@ -36,7 +39,7 @@ export function useTraining(id: string): Training | null {
   const [state, setState] = useState<Training | null>(null)
   useEffect(() => {
     let live = true
-    loadTraining(id).catch((e) => { console.error(e); return { progress: new Map(), followed: new Map(), roster: [] } }).then((t) => live && setState(t))
+    loadTraining(id).catch((e) => { console.error(e); return NO_TRAINING }).then((t) => live && setState(t))
     return () => { live = false }
   }, [id])
   return state

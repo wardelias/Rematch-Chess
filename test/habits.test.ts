@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Chess } from 'chess.js'
 import { MISTAKE } from '../src/core/analyze.ts'
-import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, isCurrent, type CoachData, type Visit } from '../src/core/habits.ts'
+import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, isCurrent, track, trackHabits, type CoachData, type Habit, type Visit } from '../src/core/habits.ts'
 import { findLeaks, openingScores, toPast, type PastGame } from '../src/core/history.ts'
 import { habitHeadline } from '../src/core/story.ts'
 import { positionKey } from '../src/core/training.ts'
@@ -141,6 +141,31 @@ describe('habit status', () => {
   it('counts before and after', () => {
     const habit = { seen: seen('bbgbgg'), mistake: mistake({ uci: 'b' }) }
     expect(beforeAfter(habit, 3)).toEqual({ before: { times: 2, visits: 3 }, after: { times: 1, visits: 3 } })
+  })
+})
+
+describe('tracking habits', () => {
+  /** One letter per real game: b = the habit move, g = a good move. */
+  const habit = (id: string, moves: string) => ({
+    id, times: [...moves].filter((m) => m === 'b').length, mistake: mistake({ uci: 'b' }),
+    seen: [...moves].map((m, i) => ({ id: `${i}`, url: '', endTime: i + 1, timeClass: 'rapid', san: m, uci: m, good: m === 'g' })),
+  }) as Habit
+  const ids = (list: { habit: Habit }[]) => list.map((t) => t.habit.id)
+  it('has no status before training, then follows the real games', () => {
+    expect(track(habit('a', 'bbb'), new Map())).toMatchObject({ status: null, trained: false })
+    expect(track(habit('a', 'bbb'), new Map([['a', 3]]))).toMatchObject({ status: 'unseen', trained: true })
+    expect(track(habit('a', 'bbbg'), new Map([['a', 3]]))).toMatchObject({ status: 'improving', trained: true })
+    expect(track(habit('a', 'bbbggg'), new Map([['a', 3]]))).toMatchObject({ status: 'broken', trained: true })
+  })
+  it('notices habits that were dropped before', () => {
+    expect(track(habit('a', 'bbbggg'), new Map())).toMatchObject({ status: 'broken', trained: false, since: 3 })
+  })
+  it('never loses sight of a habit that\'s being worked on', () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => habit(id, 'bbb'))
+    const { now, leaving } = trackHabits([...many, habit('g', 'bbbggg'), habit('h', 'bbbggg')], new Map([['f', 3], ['h', 3]]))
+    // Five to work on, and the sixth because it was trained.
+    expect(ids(now)).toEqual(['a', 'b', 'c', 'd', 'e', 'f'])
+    expect(ids(leaving)).toEqual(['h', 'g'])
   })
 })
 

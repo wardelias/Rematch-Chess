@@ -3,10 +3,9 @@ import { Chess } from 'chess.js'
 import { Link } from 'wouter'
 import type { Outcome } from '../core/review.ts'
 import { playable, unsolved, type Puzzle } from '../core/training.ts'
-import { db } from '../data/db.ts'
-import { follow, loadProgress, record } from '../data/schedule.ts'
+import { follow, loadProgress, record, updatePlay } from '../data/schedule.ts'
 import { ARROW, Board } from './Board.tsx'
-import { loadTraining, useEngine } from './hooks.ts'
+import { loadTraining, NO_TRAINING, useEngine } from './hooks.ts'
 import { Monster } from './Monster.tsx'
 import { toArrow } from './moves.ts'
 import { usePlayer, useProgress } from './player.tsx'
@@ -32,13 +31,13 @@ export default function Train({ set }: { set: string | null }) {
     if (!ready) return
     let live = true
     void (async () => {
-      const training = await loadTraining(id).catch(() => ({ progress: new Map(), followed: new Map(), roster: [] }))
+      const training = await loadTraining(id).catch(() => NO_TRAINING)
       const { games, coach, timeClass, detail } = latest.current
       const found = findSet(set, { games: games ?? [], coach, timeClass, training })
       const { boss, all } = found
       // The fight begins: these positions stay with this boss from now on.
       if (boss && all.length && !training.roster.some(([key]) => key === boss)) {
-        await db.play.put({ player: id, roster: [...training.roster, [boss, all.map((p) => p.key)]] }).catch(console.error)
+        await updatePlay(id, () => ({ roster: [...training.roster, [boss, all.map((p) => p.key)]] })).catch(console.error)
       }
       const leads = await Promise.all(found.round.map((p) => p.habit?.lead ?? (p.game && detail(p.game.id).then((d) => d && leadTo(d.sans, p.mistake.ply), () => null))))
       if (live) setRound({ set: found, leads })

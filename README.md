@@ -15,6 +15,7 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 - **Moves you keep repeating.** The same position and the same costly move, three or more times in 12 months, with how often you've played it ("20 of 20 times"). The strongest one is the headline.
 - **Training from your own mistakes.** Find the better move on the board. A wrong move gets its reply, so you see why it fails. Any move close to the best counts, and positions come back after 1, 3, 7 and 21 days.
 - **Play it out.** After a solved position, play five moves against the engine without losing more than 10 points of win chance.
+- **Did it work?** Each visit fetches your new games and looks for those positions. A habit you've trained is "Not seen yet", "Still there", "Improving" or "Broken" (a good move in the last three real games that got there), with a before and after count and links to the games.
 - **Openings by color**, with your score and games in each. Tap one to see where it goes wrong and practise the better line.
 - **Bosses.** Your losses grouped by what decided them, to beat one position at a time.
 - **Where the points go**: thrown wins, long games and games after a loss, next to your opponents' numbers from the same games.

@@ -54,9 +54,18 @@ export interface SavedFollow {
   player: string
   since: number
 }
+/** Everything about playing on this device, in one row per player. */
 export interface SavedPlay {
   player: string
-  roster: Roster
+  roster?: Roster
+  /** Broken habits that have had their moment. */
+  cheered?: string[]
+  xp?: number
+  /** Days with training, as `2026-12-30`. */
+  days?: string[]
+  bestCombo?: number
+  /** Most stars earned in one set, by set. */
+  stars?: Record<string, number>
 }
 
 export const db = new Dexie('rematch') as Dexie & {
