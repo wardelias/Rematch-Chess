@@ -167,7 +167,7 @@ export interface Setup {
 }
 
 /** Raise this when the prompt changes, so old reports aren't reused. */
-const VERSION = 3
+const VERSION = 4
 const DAY = 86_400
 export const REPORTS_PER_VISITOR = 5
 const MAX_BODY = 8_000

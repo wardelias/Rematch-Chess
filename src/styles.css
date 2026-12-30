@@ -391,7 +391,8 @@ div.status { display: grid; gap: 0.625rem; }
 main:has(.train) { padding: 0 1rem 1rem; }
 .play { display: grid; gap: 0.5rem; }
 /* Everything around the board on a phone, bottom bar included, is about 19.5rem tall. */
-.play-board { width: min(100%, 100svh - 19.5rem); min-width: min(100%, 15.5rem); margin: 0 auto; }
+/* Rounded so every square is a whole number of pixels. Older browsers skip that. */
+.play-board { width: min(100%, 100svh - 19.5rem); width: round(down, min(100%, 100svh - 19.5rem), 8px); min-width: min(100%, 15.5rem); margin: 0 auto; }
 .chance { display: flex; align-items: center; gap: 0.625rem; height: 1.5rem; margin-bottom: 0.25rem; font-size: 0.875rem; color: var(--ink-2); }
 .chance div { position: relative; flex: 1; height: 0.75rem; border-radius: 9px; background: var(--card2); overflow: hidden; }
 .chance u { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--ink); }
@@ -480,9 +481,10 @@ main:has(.train) { padding: 0 1rem 1rem; }
 .message .rook { width: 8rem; }
 @media (min-width: 40rem) { .replays { grid-template-columns: repeat(5, 1fr); } }
 
-/* On short phones the look back needs the whole width, so its text stays clear of the buttons. */
+/* On short phones long text needs the whole width, so it stays clear of the buttons. */
 @media (max-width: 46rem) and (max-height: 48rem) {
-  .panel[data-at='recap'] .say { grid-template-columns: 1fr; }
-  .panel[data-at='recap'] .say > svg { display: none; }
-  .panel[data-at='recap'] .bubble p { line-height: 1.3; }
+  .play-board { width: min(100%, 100svh - 20.25rem); width: round(down, min(100%, 100svh - 20.25rem), 8px); }
+  :is(.say[data-long], .panel[data-at='recap'] .say) { grid-template-columns: 1fr; }
+  :is(.say[data-long], .panel[data-at='recap'] .say) > svg { display: none; }
+  :is(.say[data-long], .panel[data-at='recap'] .say) .bubble p { line-height: 1.3; }
 }

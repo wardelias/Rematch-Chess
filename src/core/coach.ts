@@ -28,7 +28,7 @@ export interface Words { title: string; question: string; hint: string; explanat
 export interface PlanDay { title: string; text: string }
 
 export const MAX_FINDINGS = 5
-export const WORD_LIMITS: Record<keyof Words, number> = { title: 40, question: 110, hint: 100, explanation: 120, tip: 110 }
+export const WORD_LIMITS: Record<keyof Words, number> = { title: 40, question: 90, hint: 90, explanation: 120, tip: 90 }
 export const DAY_LIMITS: Record<keyof PlanDay, number> = { title: 32, text: 110 }
 
 export const findingOf = (h: Habit): Finding => ({

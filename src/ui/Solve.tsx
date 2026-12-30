@@ -209,7 +209,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
             ? <>{habit.opening}, move {Math.ceil(m.ply / 2)}. {answered && <a href={habit.seen.at(-1)!.url} target="_blank" rel="noreferrer">Last game on chess.com</a>}</>
             : <>Move {Math.ceil(m.ply / 2)} against {opponentName(game!)}, {shortDate(game!.endTime)}. {answered && <Link href={`/game/${game!.id}/${m.ply}`}>See the full game</Link>}</>}
         </p>
-        <div className="say">
+        <div className="say" data-long={text.length > 60 || undefined}>
           {boss ? <Monster key={mood} boss={boss.key} state={mood === 'win' ? (boss.left ? 'hurt' : 'beaten') : mood === 'sad' ? 'gloat' : undefined} /> : <Rook key={mood} mood={mood} />}
           <div className="bubble" aria-live="polite"><h2>{title}</h2><p>{text}</p></div>
         </div>
