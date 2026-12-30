@@ -91,7 +91,7 @@ function Footer() {
   return (
     <footer>
       <p>Rematch isn't affiliated with or endorsed by Chess.com. It reads games from Chess.com's public data. Piece art by Colin M.L. Burnett.</p>
-      <p>Your games are analysed in this browser by <a href={`${import.meta.env.BASE_URL}engine/Copying.txt`}>Stockfish</a>, and results stay on this device. Free software under the GPL-3.0 license: <a href="https://github.com/wardelias/Rematch-Chess">source code</a>.</p>
+      <p>Your games are analysed in this browser by <a href={`${import.meta.env.BASE_URL}engine/Copying.txt`}>Stockfish</a>, and results stay on this device. To put your coaching into words, up to five repeated positions and their counts go to Claude, without your name. Free software under the GPL-3.0 license: <a href="https://github.com/wardelias/Rematch-Chess">source code</a>.</p>
     </footer>
   )
 }

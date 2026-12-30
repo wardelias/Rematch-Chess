@@ -27,6 +27,13 @@ export function exchange(chess: Chess, square: Square): number {
   return Math.max(0, net)
 }
 
+/** The piece a move takes without anything being able to take back. */
+export function freePiece(fen: string, uci: string): string | null {
+  const c = new Chess(fen)
+  const m = playUci(c, uci)
+  return m?.captured && exchange(c, m.to) === 0 ? NAME[m.captured] : null
+}
+
 export function playUci(chess: Chess, uci: string): Move | null {
   try {
     return chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })

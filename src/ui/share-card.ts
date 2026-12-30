@@ -3,7 +3,7 @@ import type { Report } from '../core/report.ts'
 import { habitHeadline } from '../core/story.ts'
 import { playOn } from './moves.ts'
 import { PIECE } from './pieces.ts'
-import { moveWords } from './words.ts'
+import { moveWords } from '../core/words.ts'
 
 const W = 1200
 const H = 630

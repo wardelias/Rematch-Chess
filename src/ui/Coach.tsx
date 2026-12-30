@@ -19,6 +19,7 @@ import { Rook } from './Rook.tsx'
 import { Share } from './Share.tsx'
 import { Solve } from './Solve.tsx'
 import { Status, useLoading } from './Status.tsx'
+import { Week } from './Week.tsx'
 
 /** The first screen: what keeps costing you games, and one button to work on it. */
 export function Coach() {
@@ -53,6 +54,7 @@ export function Coach() {
       <Status />
       <Level id={id} />
       <Habits training={training} />
+      <Week habits={habits} />
       {training && report.games > 0 && <Costliest report={report} training={training} headline={lead !== null} />}
       <div className="two">
         <Openings />

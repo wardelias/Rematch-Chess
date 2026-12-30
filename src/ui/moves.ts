@@ -4,7 +4,7 @@ import { MATE, winChance } from '../core/score.ts'
 import type { Puzzle } from '../core/training.ts'
 import type { Evaluation, UciEngine } from '../core/uci.ts'
 import type { BoardArrow } from './Board.tsx'
-import { PIECE_NAME } from './words.ts'
+import { PIECE_NAME } from '../core/words.ts'
 
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** The player asked their device for less motion. */

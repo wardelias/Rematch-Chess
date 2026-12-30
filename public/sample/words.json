@@ -1,0 +1,76 @@
+{
+ "words": {
+  "rnbqk1nr/pppp1ppp/8/2b1p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -|c2c3": {
+   "title": "The pawn you keep ignoring",
+   "question": "c3 again, 20 of 20 times. Did you see what's free?",
+   "hint": "One of their pawns came out without a bodyguard.",
+   "explanation": "c3 is polite, but it leaves a free pawn on the board. Knight takes pawn keeps you at 65% instead of 56%.",
+   "tip": "Before you build anything, look for pieces nobody protects."
+  },
+  "r1bqk2r/pppp1ppp/2n5/4P3/1b1P2n1/5N2/PP3PPP/RNBQKB1R w KQkq -|c1d2": {
+   "title": "The polite bishop trade",
+   "question": "You've answered with Bd2 in 10 of 11 games. What else stops the check?",
+   "hint": "Block with a piece that wants to join the game anyway.",
+   "explanation": "Bd2 lets them swap bishops with check. Nc3 blocks too, and keeps you at 67% instead of 56%.",
+   "tip": "When you're in check, compare every block before you pick one."
+  },
+  "r1b1kb1r/ppppqppp/5n2/4N3/3p4/2P5/PP3PPP/RNBQKB1R w KQkq -|c3d4": {
+   "title": "The greedy pawn grab",
+   "question": "You've taken on d4 all 4 times. What if that pawn can wait?",
+   "hint": "Your queen has a better idea.",
+   "explanation": "cxd4 takes a pawn, but then comes d6 and your win chance drops from 77% to 51%. Qe2 keeps the 77%.",
+   "tip": "Before you take something, ask what they play next."
+  },
+  "rn1qkbnr/pp2pppp/2p5/3pPb2/3P3P/8/PPP2PP1/RNBQKBNR b KQkq -|e7e6": {
+   "title": "The door you forgot to close",
+   "question": "You've played e6 here 3 of 3 times. What is their pawn about to do?",
+   "hint": "Stop their pawn before it starts running.",
+   "explanation": "After e6 they play g4, and your win chance falls from 47% to 19%. h5 gets there first.",
+   "tip": "Before your own pawn move, ask what theirs will be."
+  },
+  "rn1qkbnr/pp1bpppp/8/1B1Q4/8/8/PPPP1PPP/RNB1K1NR b KQkq -|g8f6": {
+   "title": "Right piece, wrong square",
+   "question": "Nf6 again, 4 of 4 times. What is their queen looking at?",
+   "hint": "Same kind of piece, other side of the board.",
+   "explanation": "Nf6 lets their queen take the pawn on b7, and your win chance drops from 47% to 26%. Nc6 keeps the 47%.",
+   "tip": "When their queen comes out early, check what it can take first."
+  }
+ },
+ "of": [
+  "rnbqk1nr/pppp1ppp/8/2b1p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -|c2c3",
+  "r1bqk2r/pppp1ppp/2n5/4P3/1b1P2n1/5N2/PP3PPP/RNBQKB1R w KQkq -|c1d2",
+  "r1b1kb1r/ppppqppp/5n2/4N3/3p4/2P5/PP3PPP/RNBQKB1R w KQkq -|c3d4",
+  "rn1qkbnr/pp2pppp/2p5/3pPb2/3P3P/8/PPP2PP1/RNBQKBNR b KQkq -|e7e6",
+  "rn1qkbnr/pp1bpppp/8/1B1Q4/8/8/PPPP1PPP/RNB1K1NR b KQkq -|g8f6"
+ ],
+ "plan": [
+  {
+   "title": "Take the free pawn",
+   "text": "Open the c3 position and play the better move until it feels normal."
+  },
+  {
+   "title": "Today's 5",
+   "text": "Five positions, five small comebacks."
+  },
+  {
+   "title": "Block like you mean it",
+   "text": "Train the Bd2 position. Your knight would like a word."
+  },
+  {
+   "title": "Pick a fight",
+   "text": "Visit a boss and land a few hits. It has it coming."
+  },
+  {
+   "title": "Today's 5, again",
+   "text": "Old positions come back today. Show them you remember."
+  },
+  {
+   "title": "Let the pawn wait",
+   "text": "Train the cxd4 position and look for the calmer move."
+  },
+  {
+   "title": "Play for real",
+   "text": "Play a few real games, then come back. Rematch checks if the old moves are gone."
+  }
+ ]
+}

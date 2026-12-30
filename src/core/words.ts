@@ -1,5 +1,5 @@
 import type { Move } from 'chess.js'
-import type { Mistake } from '../core/types.ts'
+import type { Mistake } from './types.ts'
 
 export const PIECE_NAME: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 

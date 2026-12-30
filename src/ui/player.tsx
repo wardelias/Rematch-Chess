@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
-import type { CoachData } from '../core/habits.ts'
+import type { Coaching } from '../core/coach.ts'
+import { topHabits, type CoachData } from '../core/habits.ts'
 import { fixOpening } from '../core/openings.ts'
 import { ANALYSIS_VERSION } from '../core/analyze.ts'
 import { analyzer } from '../data/analyzer.ts'
 import { ChessComError, findPlayer } from '../data/chesscom.ts'
 import { db, gameKey } from '../data/db.ts'
+import { fetchWords, loadWords } from '../data/words.ts'
 
 export interface PlayerData {
   /** Also the storage key for training progress. */
@@ -17,6 +19,8 @@ export interface PlayerData {
   games: GameSummary[] | null
   /** A year of history and repeated moves. Null until it arrives. */
   coach: CoachData | null
+  /** Words for the habits, written by the AI coach. Null while there are none. */
+  words: Coaching | null
   error: string | null
   setTimeClass(tc: TimeClass): void
   detail(id: string): Promise<GameDetail | null>
@@ -57,15 +61,32 @@ export function PlayerProvider({ id, children }: { id: string; children: ReactNo
 
   const games = useSavedGames(id, timeClass)
   const { coach } = useProgress()
+  const words = useWords(id, coach)
   const value = useMemo<PlayerData>(() => ({
-    id, name: player?.name ?? id, sample: false, timeClass, games, coach, error,
+    id, name: player?.name ?? id, sample: false, timeClass, games, coach, words, error,
     setTimeClass(tc) {
       void db.players.update(id, { timeClass: tc })
       setPlayer((p) => p && { ...p, timeClass: tc })
     },
     detail: async (g) => (await db.details.get(gameKey(id, g)))?.detail ?? null,
-  }), [id, player, timeClass, games, coach, error])
+  }), [id, player, timeClass, games, coach, words, error])
   return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
+/** Shows saved words at once and asks for new ones when every habit has been checked. */
+function useWords(id: string, coach: CoachData | null) {
+  const [words, setWords] = useState<Coaching | null>(null)
+  useEffect(() => { loadWords(id).then(setWords, () => {}) }, [id])
+  const ready = coach !== null && coach.checking === null
+  useEffect(() => {
+    if (!ready) return
+    const abort = new AbortController()
+    // Without an answer the app's own text stays, so there's nothing to report.
+    fetchWords(id, topHabits(coach.habits), abort.signal).then((w) => { if (w && !abort.signal.aborted) setWords(w) }, () => {})
+    return () => abort.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, ready])
+  return words
 }
 
 /** Rereads saved games as the analyzer finishes them, at most about once a second. */
@@ -92,7 +113,7 @@ function useSavedGames(id: string, timeClass: TimeClass) {
   return state?.of === of ? state.games : null
 }
 
-type Sample = { name: string; games: GameSummary[]; coach: CoachData }
+type Sample = { name: string; games: GameSummary[]; coach: CoachData; words: Coaching }
 let sampleGames: Promise<Sample> | null = null
 let sampleDetails: Promise<Map<string, GameDetail>> | null = null
 const load = async <T,>(file: string): Promise<T> => {
@@ -101,15 +122,15 @@ const load = async <T,>(file: string): Promise<T> => {
   return res.json()
 }
 /** Also called when the pointer reaches the sample button, so the page opens at once. */
-export const loadSample = () => (sampleGames ??= Promise.all([load<{ name: string; games: GameSummary[] }>('games.json'), load<CoachData>('coach.json')])
-  .then(([s, coach]) => ({ ...s, coach })).catch((e) => { sampleGames = null; throw e }))
+export const loadSample = () => (sampleGames ??= Promise.all([load<{ name: string; games: GameSummary[] }>('games.json'), load<CoachData>('coach.json'), load<Coaching>('words.json')])
+  .then(([s, coach, words]) => ({ ...s, coach, words })).catch((e) => { sampleGames = null; throw e }))
 
 export function SampleProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Sample | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { loadSample().then(setData, () => setError('The sample games didn\'t load. Refresh the page to try again.')) }, [])
   const value = useMemo<PlayerData>(() => ({
-    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, coach: data?.coach ?? null, error,
+    id: '*sample', name: data?.name ?? '…', sample: true, timeClass: 'rapid', games: data?.games ?? null, coach: data?.coach ?? null, words: data?.words ?? null, error,
     setTimeClass() {},
     async detail(id) {
       sampleDetails ??= load<GameDetail[]>('details.json').then((d) => new Map(d.map((x) => [x.id, x])))

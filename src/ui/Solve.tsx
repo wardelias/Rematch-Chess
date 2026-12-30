@@ -3,6 +3,7 @@ import { Chess } from 'chess.js'
 import { Link } from 'wouter'
 import { LOST_CAUSE, RESCUED, RIGHT } from '../core/accept.ts'
 import type { BossKey } from '../core/bosses.ts'
+import { wordsFor } from '../core/coach.ts'
 import type { Outcome } from '../core/review.ts'
 import { autoStep, type Step } from '../core/steps.ts'
 import type { Puzzle } from '../core/training.ts'
@@ -13,9 +14,10 @@ import { dayAway, opponentName, plural, seconds, shortDate } from './format.ts'
 import { BOSS, Monster, OUCH, TAUNT } from './Monster.tsx'
 import { finished, makeJudge, playOn, still, toArrow, told, wait, type Played } from './moves.ts'
 import { canPlayOut, PlayOut } from './PlayOut.tsx'
+import { usePlayer } from './player.tsx'
 import { Rook, type Mood } from './Rook.tsx'
 import { play } from './sound.ts'
-import { capital, moveWords, PIECE_NAME, replyWords, TEASE } from './words.ts'
+import { capital, moveWords, PIECE_NAME, replyWords, TEASE } from '../core/words.ts'
 
 /** Wrong tries before "Show me" appears. */
 const TRIES = 2
@@ -40,6 +42,8 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
   inline?: boolean
 }) {
   const { mistake: m, game, habit, times } = puzzle
+  const player = usePlayer()
+  const words = habit ? wordsFor(habit, player.words) : null
   const [step, setStep] = useState<Step>({ at: lead && !still() ? 'intro' : 'ask' })
   const [hint, setHint] = useState(0)
   const [tries, setTries] = useState(0)
@@ -156,9 +160,9 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
       case 'ask': {
         const piece = PIECE_NAME[new Chess(m.fen).get(best.slice(0, 2) as 'a1')?.type ?? 'p']
         if (hint > 1) return ['ok', `Move your ${piece} there.`, 'From one glowing square to the other.']
-        if (hint) return ['ok', `Use your ${piece}.`, 'Where does it do the most good?']
+        if (hint) return ['ok', `Use your ${piece}.`, words?.hint ?? 'Where does it do the most good?']
         if (tries) return ['ok', 'Go again.', habit ? `${you} There's a better move.` : `${TEASE[m.kind]}${m.spent !== null ? `, after ${seconds(m.spent)}` : ''}.`]
-        if (habit) return ['ok', 'Find a better move.', `${you} You've played ${m.san} here ${habit.times} of ${habit.visits} times.`]
+        if (words) return ['ok', 'Find a better move.', `${you} ${words.question}`]
         if (lost) return ['ok', 'Save what you can.', `${you} It's not looking great. What hurts least?`]
         return ['ok', inline ? 'Can you find the better move?' : 'Find a better move.', times > 1 ? `${you} You've slipped here in ${plural(times, 'game')}.` : boss ? `${you} ${TAUNT[m.ply % TAUNT.length]}` : you]
       }
@@ -169,7 +173,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
         return ['sad', `${boss ? 'Ha! ' : ''}${reply ? replyWords(reply.move) : 'Not that one.'}`, step.uci === m.uci ? `Same move as in the game. ${now}` : now]
       }
       case 'right': {
-        const after = step.chance < RESCUED ? (lost ? 'Still in the fight.' : 'That holds on.') : habit ? 'Now do it in a real game.' : 'Game rescued.'
+        const after = step.chance < RESCUED ? (lost ? 'Still in the fight.' : 'That holds on.') : words ? words.tip : 'Game rescued.'
         if (step.shown) return ['ok', `It was ${moveWords(tried!.move)}.`, 'This one comes back tomorrow.']
         const cheer = boss ? OUCH[m.ply % OUCH.length] : PRAISE[m.ply % PRAISE.length]
         return ['win', `${cheer} ${capital(moveWords(tried!.move))}.`, boss && !boss.left ? `${BOSS[boss.key].name} is beaten!` : step.uci === best ? after : `That works too. ${after}`]
@@ -177,7 +181,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
       case 'unclear': return ['ok', 'Skip this one.', 'A deeper look says your move was about as good as any.']
       case 'recap': {
         if (frame!.stage === 0) return ['ok', `${told(playOn(m.fen, m.uci)!.move)}.`, habit ? `${habit.times} of ${habit.visits} times.` : m.spent !== null ? `It took you ${seconds(m.spent)}.` : 'This is where it turned.']
-        if (frame!.stage === 1) return ['sad', 'Here\'s why it failed.', m.note]
+        if (frame!.stage === 1) return ['sad', 'Here\'s why it failed.', words?.explanation ?? m.note]
         const other = step.uci !== best ? 'Your move works too, but this is the strongest.' : `It keeps your win chance at ${Math.round(m.before)}%.`
         return ['win', `Better: ${moveWords(playOn(m.fen, best)!.move)}.`, other]
       }

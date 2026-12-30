@@ -6,7 +6,7 @@ import type { Past, PastGame } from './history.ts'
 import { accept } from './accept.ts'
 import { OPENING_MOVES } from './analyze.ts'
 import { winChance } from './score.ts'
-import { exchange, explainMistake, playUci, toSan } from './tactics.ts'
+import { explainMistake, freePiece, playUci, toSan } from './tactics.ts'
 import { positionKey } from './training.ts'
 
 /** The same position, the same move, at least this often. */
@@ -321,15 +321,6 @@ export async function confirmHabits(
     found.set(r, toHabit(r, after(r.fen, r.uci), checks[r.id]))
   })
   return { habits: top(), checks }
-}
-
-const PIECE: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' }
-
-/** The piece a move takes without anything being able to take back. */
-function freePiece(fen: string, uci: string): string | null {
-  const c = new Chess(fen)
-  const m = playUci(c, uci)
-  return m?.captured && exchange(c, m.to) === 0 ? PIECE[m.captured] : null
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10

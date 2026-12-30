@@ -9,7 +9,7 @@ import { plural } from './format.ts'
 import { finished, playOn, still, toArrow, wait, type Played } from './moves.ts'
 import { Rook, type Mood } from './Rook.tsx'
 import { play } from './sound.ts'
-import { capital, moveWords, replyWords } from './words.ts'
+import { capital, moveWords, replyWords } from '../core/words.ts'
 
 /** Quick enough to feel like a game, and far stronger than the player. */
 const LIMIT = { depth: 13, nodes: 600_000 }

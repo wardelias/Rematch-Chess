@@ -14,7 +14,7 @@ import { usePlayer } from './player.tsx'
 import { Rook, type Mood } from './Rook.tsx'
 import { play } from './sound.ts'
 import { Mute } from './Train.tsx'
-import { moveWords } from './words.ts'
+import { moveWords } from '../core/words.ts'
 
 export default function Review({ id, ply }: { id: string; ply: number | null }) {
   const { games, detail } = usePlayer()

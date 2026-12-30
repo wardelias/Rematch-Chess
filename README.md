@@ -19,10 +19,11 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 - **Openings by color**, with your score and games in each. Tap one to see where it goes wrong and practise the better line.
 - **Bosses.** Your losses grouped by what decided them. Every position you solve takes a bite out of the boss, and beating one unlocks the next.
 - **XP, levels, stars and combos** for training, and a streak with one free rest day a week.
+- **A week plan** with one thing to do each day, and coaching text with a bit of humor.
 - **Where the points go**: thrown wins, long games and games after a loss, next to your opponents' numbers from the same games.
 - **Sample sizes everywhere.** Anything with fewer than 10 games behind it is marked "early sign" and never becomes the headline.
 
-It starts with your last 50 rated rapid games, then works back through older ones. There's no account and no server: the engine runs in your browser, and results stay on your device.
+It starts with your last 50 rated rapid games, then works back through older ones. There's no account: the engine runs in your browser, and results stay on your device. The only thing that leaves it is described under [AI coach](#ai-coach).
 
 ## How it works
 
@@ -48,6 +49,18 @@ This is separate from the game analysis below, because small opening mistakes co
    - **Time trouble:** you lost on time, or had under a tenth of your clock left.
    - **Rushed:** a blunder played in 5 seconds or less with over half your clock left.
    - **Thrown win:** you had been +2 or better.
+
+### AI coach
+
+Claude (Haiku 5.5) writes the words, and nothing else. It never judges a position, because language models invent moves.
+
+1. **Facts in.** For up to five repeated mistakes, the server gets the position, the move played, the best move, the reply, the win chances and the counts. No username and no games. It plays the moves through itself and refuses anything that isn't legal chess.
+2. **Words out.** Claude returns a title, a question, a hint, an explanation and a tip for each, plus the week plan.
+3. **Check.** Code rejects text that names a move, square, piece or number that isn't in the facts, that judges the position, gives the answer away or sounds insulting. Claude gets one more try. After that, the app uses its own text.
+
+Without the AI everything still works with the app's own text. The sample player never calls it: its text is stored in `public/sample/words.json` and passes the same checks.
+
+**Costs are limited.** The API key stays on the server. Reports are cached, each visitor gets five new ones a day, and the server stops for the month when it reaches its spending cap. Those counters live in Vercel's Runtime Cache, which can be cleared at any time, so set a spend limit in the Claude Console as well. That one is the hard stop.
 
 The analysis code in `src/core` doesn't touch the browser, so the website, the command-line scripts and the tests all run the same code.
 
@@ -97,7 +110,14 @@ npm run dev
 
 `npm test` runs the tests and `npm run build` makes the static site in `dist`. On Vercel, import the repository and keep the default settings.
 
-To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. Opponents' usernames are removed from the sample.
+The AI coach is off until you add these environment variables on Vercel:
+
+| Variable | |
+|---|---|
+| `ANTHROPIC_API_KEY` | A key from the Claude Console. Mark it as sensitive. |
+| `AI_MONTHLY_USD` | Most to spend per calendar month. 5 if you leave it out, 0 turns the AI off. |
+
+To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. The coaching text in `words.json` is written by hand, and the tests check it against the new numbers. Opponents' usernames are removed from the sample.
 
 ## License
 

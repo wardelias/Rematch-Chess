@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'wouter'
+import { wordsFor } from '../core/coach.ts'
 import { beforeAfter, trackHabits, type HabitStatus, type Tracked, type Visit } from '../core/habits.ts'
 import { XP } from '../core/levels.ts'
 import { EARLY_SIGN } from '../core/report.ts'
@@ -55,12 +56,14 @@ export function Habits({ training }: { training: Training | null }) {
 }
 
 function HabitCard({ tracked: { habit: h, status, since } }: { tracked: Tracked }) {
+  const { title } = wordsFor(h, usePlayer().words)
   const count = beforeAfter(h, since)
   return (
     <li className="card habit" data-status={status ?? undefined}>
       <Board small fen={h.mistake.fen} side={h.mistake.side} arrows={[toArrow(h.mistake.uci, ARROW.played), toArrow(h.mistake.bestUci, ARROW.better)]} />
       <div>
-        <h3><Link href={`/train/${habitSet(h)}`}>{h.free ? `The free ${h.free}` : h.opening}</Link></h3>
+        <h3><Link href={`/train/${habitSet(h)}`}>{title}</Link></h3>
+        {title !== h.opening && <p className="where">{h.opening}</p>}
         <p>You play <b>{h.mistake.san}</b>. Stronger: <b>{h.mistake.bestSan}</b></p>
         <p>
           {status ? <span className="badge" data-status={status}>{STATUS[status]}</span> : <em data-tone="bad">{h.times} of {h.visits} times</em>}

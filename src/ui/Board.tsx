@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type
 import { Chess } from 'chess.js'
 import type { Side } from '../core/types.ts'
 import { PIECE } from './pieces.ts'
-import { PIECE_NAME } from './words.ts'
+import { PIECE_NAME } from '../core/words.ts'
 
 export interface BoardArrow { from: string; to: string; color: string }
 export const ARROW = { played: 'var(--bad)', better: 'var(--good)' }

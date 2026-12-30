@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { Checks, CoachData } from '../core/habits.ts'
 import type { PastGame } from '../core/history.ts'
+import type { Coaching } from '../core/coach.ts'
 import type { Roster } from '../core/bosses.ts'
 import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
 
@@ -66,6 +67,14 @@ export interface SavedPlay {
   bestCombo?: number
   /** All stars earned so far. */
   stars?: number
+  /** The day the current week plan began. */
+  planFrom?: string
+}
+/** Coaching words from the server, and when they were last asked for. */
+export interface SavedWords {
+  player: string
+  asked: number
+  coaching: Coaching | null
 }
 
 export const db = new Dexie('rematch') as Dexie & {
@@ -78,6 +87,7 @@ export const db = new Dexie('rematch') as Dexie & {
   runs: EntityTable<SavedRun, 'key'>
   follow: EntityTable<SavedFollow, 'key'>
   play: EntityTable<SavedPlay, 'player'>
+  words: EntityTable<SavedWords, 'player'>
 }
 
 db.version(1).stores({
@@ -88,5 +98,7 @@ db.version(1).stores({
 })
 
 db.version(2).stores({ coach: 'key', past: 'key', runs: 'key', follow: 'key, player', play: 'player' })
+
+db.version(3).stores({ words: 'player' })
 
 export const gameKey = (player: string, id: string) => `${player}|${id}`
