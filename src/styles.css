@@ -477,3 +477,10 @@ main:has(.train) { padding: 0 1rem 1rem; }
 .message { justify-items: center; text-align: center; padding-top: 3rem; max-width: 26rem; }
 .message .rook { width: 8rem; }
 @media (min-width: 40rem) { .replays { grid-template-columns: repeat(5, 1fr); } }
+
+/* On short phones the look back needs the whole width, so its text stays clear of the buttons. */
+@media (max-width: 46rem) and (max-height: 48rem) {
+  .panel[data-at='recap'] .say { grid-template-columns: 1fr; }
+  .panel[data-at='recap'] .say > svg { display: none; }
+  .panel[data-at='recap'] .bubble p { line-height: 1.3; }
+}
