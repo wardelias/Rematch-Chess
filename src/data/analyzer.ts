@@ -25,13 +25,15 @@ export interface Progress {
   /** Seconds of real time per game, over recent games. */
   pace: number | null
   coach: CoachData | null
+  /** Every repeated move has been checked on this visit, new games included. */
+  checked: boolean
 }
 
 /** Habits are looked for in rapid and blitz together, whichever of the two is open. */
 const habitClasses = (tc: TimeClass): TimeClass[] => (tc === 'rapid' || tc === 'blitz' ? ['rapid', 'blitz'] : [tc])
 const coachKey = (player: string, tc: TimeClass) => `${player}|${habitClasses(tc).join('+')}`
 
-const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null, coach: null }
+const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null, coach: null, checked: false }
 
 /** Runs the engines for one player at a time and saves each game as soon as it is finished. */
 class Analyzer {
@@ -125,7 +127,7 @@ class Analyzer {
     const save = (habits: Habit[], checking: CoachData['checking'], checks: Checks) => {
       const coach: CoachData = { ...this.progress.coach!, habits, checking }
       this.set({ coach })
-      return db.coach.put({ key, data: { ...coach, checking: null }, checks })
+      return db.coach.put({ key, data: coach, checks })
     }
     let last = performance.now()
     let shown = known.length
@@ -153,6 +155,8 @@ class Analyzer {
     const { habits, checks } = await confirm(all, old, all.length)
     signal.throwIfAborted()
     await save(habits, null, checks)
+    signal.throwIfAborted()
+    this.set({ checked: true })
   }
 
   private async work(player: string, timeClass: TimeClass, signal: AbortSignal) {
