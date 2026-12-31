@@ -100,7 +100,7 @@ export function OpeningBoard({ row }: { row: OpeningStats }) {
   return at ? <Board small fen={at.fen} side={row.side} last={at.last} /> : <div className="board-space" />
 }
 
-/** The three stars of an opening: line learned, mistakes fixed, won with it. */
+/** The three stars of an opening: lesson learned, mistakes fixed, won with it. */
 export function MiniStars({ stars }: { stars: Standing['stars'] }) {
   return (
     <span className="mini-stars" role="img" aria-label={`${stars.filter(Boolean).length} of 3 stars`}>
@@ -129,7 +129,7 @@ function OpeningCard({ row: r, mastery }: { row: OpeningStats; mastery?: Opening
 export function OpeningRow({ row: r, label, plain, learned }: { row: OpeningStats; label: string; plain?: boolean; learned?: boolean }) {
   const inside = (
     <>
-      <span className="row-name"><b>{label}</b><span>{plural(r.games, 'game')}{r.verdict === 'early' && <em className="early">early sign</em>}{learned && <em className="early" data-line><Tick /> line learned</em>}</span></span>
+      <span className="row-name"><b>{label}</b><span>{plural(r.games, 'game')}{r.verdict === 'early' && <em className="early">early sign</em>}{learned && <em className="early" data-line><Tick /> lesson learned</em>}</span></span>
       <Results row={r} />
       <strong>{share(r.win, r)}<span className="sr"> won</span></strong>
     </>

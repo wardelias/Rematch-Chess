@@ -3,7 +3,7 @@ import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
 import type { Coaching } from '../core/coach.ts'
 import { topHabits, type CoachData } from '../core/habits.ts'
 import type { PastGame } from '../core/history.ts'
-import type { LineMove } from '../core/lines.ts'
+import type { Lesson } from '../core/lesson.ts'
 import { fixOpening } from '../core/openings.ts'
 import { ANALYSIS_VERSION } from '../core/analyze.ts'
 import { analyzer, coachKey } from '../data/analyzer.ts'
@@ -30,8 +30,8 @@ export interface PlayerData {
   detail(id: string): Promise<GameDetail | null>
   /** The year of games with their first moves. */
   past(): Promise<PastGame[]>
-  /** Lines to learn that come with the sample. */
-  lines(): Promise<Record<string, LineMove[]>>
+  /** The first lessons, which come with the sample. */
+  lessons(): Promise<Record<string, Lesson>>
 }
 
 const Context = createContext<PlayerData | null>(null)
@@ -78,7 +78,7 @@ export function PlayerProvider({ id, children }: { id: string; children: ReactNo
     },
     detail: async (g) => (await db.details.get(gameKey(id, g)))?.detail ?? null,
     past: async () => (await db.past.get(coachKey(id, timeClass)))?.games ?? [],
-    lines: async () => ({}),
+    lessons: async () => ({}),
   }), [id, player, timeClass, games, coach, words, writing, error])
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
@@ -128,7 +128,7 @@ function useSavedGames(id: string, timeClass: TimeClass) {
 
 type Sample = { name: string; games: GameSummary[]; coach: CoachData; words: Coaching }
 let sampleGames: Promise<Sample> | null = null
-let sampleOpenings: Promise<{ moves: string[]; lines: Record<string, LineMove[]> }> | null = null
+let sampleOpenings: Promise<{ moves: string[]; lessons: Record<string, Lesson> }> | null = null
 let sampleDetails: Promise<Map<string, GameDetail>> | null = null
 const load = async <T,>(file: string): Promise<T> => {
   const res = await fetch(`${import.meta.env.BASE_URL}sample/${file}`)
@@ -139,7 +139,7 @@ const load = async <T,>(file: string): Promise<T> => {
 export const loadSample = () => (sampleGames ??= Promise.all([load<{ name: string; games: GameSummary[] }>('games.json'), load<CoachData>('coach.json'), load<Coaching>('words.json')])
   .then(([s, coach, words]) => ({ ...s, coach, words })).catch((e) => { sampleGames = null; throw e }))
 
-const loadOpenings = () => (sampleOpenings ??= load<{ moves: string[]; lines: Record<string, LineMove[]> }>('openings.json').catch((e) => { sampleOpenings = null; throw e }))
+const loadOpenings = () => (sampleOpenings ??= load<{ moves: string[]; lessons: Record<string, Lesson> }>('openings.json').catch((e) => { sampleOpenings = null; throw e }))
 
 export function SampleProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Sample | null>(null)
@@ -156,7 +156,7 @@ export function SampleProvider({ children }: { children: ReactNode }) {
       const { moves } = await loadOpenings()
       return (data?.coach.history ?? []).map((g, i) => ({ ...g, url: '', line: moves[i].split(' ') }))
     },
-    lines: async () => (await loadOpenings()).lines,
+    lessons: async () => (await loadOpenings()).lessons,
   }), [data, error])
   return <Context.Provider value={value}>{error && <p className="problem" role="alert">{error}</p>}{children}</Context.Provider>
 }

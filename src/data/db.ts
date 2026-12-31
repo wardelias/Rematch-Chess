@@ -86,7 +86,7 @@ export interface SavedPlay {
   fives?: string[]
   fights?: string[]
 }
-/** What was reached in one opening, and the line learned for it. */
+/** What was reached in one opening, and the lesson for it. */
 export interface SavedMastery extends Mastery {
   /** `player|w Caro-Kann Defense`, see lineKey. */
   key: string

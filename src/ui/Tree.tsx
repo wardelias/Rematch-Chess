@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react'
 import { Chess } from 'chess.js'
 import type { Habit } from '../core/habits.ts'
 import type { PastGame } from '../core/history.ts'
+import type { Taught } from '../core/lesson.ts'
 import { LINE_PLIES } from '../core/history.ts'
-import { nextMoves, sharedMoves, startingWith, type LineMove, type MoveStats } from '../core/lines.ts'
+import { nextMoves, sharedMoves, startingWith, type MoveStats } from '../core/tree.ts'
 import { EARLY_SIGN } from '../core/report.ts'
 import { positionKey } from '../core/training.ts'
 import type { Side } from '../core/types.ts'
@@ -16,7 +17,7 @@ import { Results } from './Openings.tsx'
 const SHOWN = 5
 
 /** The player's games in one opening as a tree of moves, one position at a time. */
-export function Tree({ side, games, habits, line }: { side: Side; games: PastGame[]; habits: Habit[]; line?: LineMove[] }) {
+export function Tree({ side, games, habits, taught }: { side: Side; games: PastGame[]; habits: Habit[]; taught: Taught }) {
   const wrong = useMemo(() => new Map(habits.map((h) => [h.id, h.mistake])), [habits])
   // Opens where the games part ways, or at the first repeated mistake if that comes sooner.
   const start = useMemo(() => {
@@ -42,7 +43,7 @@ export function Tree({ side, games, habits, line }: { side: Side; games: PastGam
     return { ...m, uci, mistake: yours ? wrong.get(`${positionKey(fen)}|${uci}`) : undefined }
   }), [here, at, fen, yours, wrong])
   const total = moves.reduce((n, m) => n + m.games, 0)
-  const inLine = line && at.every((san, i) => line[i]?.san === san) ? line[at.length]?.san : undefined
+  const lesson = taught[positionKey(fen)]
 
   const go = (next: string[]) => { setPath(next); setAll(false); setNote(''); play('move') }
   const onMove = (uci: string) => {
@@ -71,7 +72,7 @@ export function Tree({ side, games, habits, line }: { side: Side; games: PastGam
           </div>
           {moves.length > 0 ? (
             <ul className="tree-moves">
-              {(all ? moves : moves.slice(0, SHOWN)).map((m) => <li key={m.san}><TreeMove move={m} total={total} cost={m.mistake && m.mistake.before - m.mistake.after} better={m.mistake?.bestSan} line={m.san === inLine} onClick={() => go([...at, m.san])} /></li>)}
+              {(all ? moves : moves.slice(0, SHOWN)).map((m) => <li key={m.san}><TreeMove move={m} total={total} cost={m.mistake && m.mistake.before - m.mistake.after} better={m.mistake?.bestSan} lesson={yours && lesson?.[0] === m.uci} onClick={() => go([...at, m.san])} /></li>)}
             </ul>
           ) : <p className="basis">{at.length >= LINE_PLIES ? 'Rematch follows each game for 15 moves.' : `${here.length === 1 ? 'This game' : 'These games'} ended here.`}</p>}
           {moves.length > SHOWN && !all && <button className="text" onClick={() => setAll(true)}>Show {plural(moves.length - SHOWN, 'more move')}</button>}
@@ -87,11 +88,11 @@ export function Tree({ side, games, habits, line }: { side: Side; games: PastGam
   )
 }
 
-function TreeMove({ move: m, total, cost, better, line, onClick }: { move: MoveStats; total: number; cost?: number; better?: string; line: boolean; onClick(): void }) {
+function TreeMove({ move: m, total, cost, better, lesson, onClick }: { move: MoveStats; total: number; cost?: number; better?: string; lesson: boolean; onClick(): void }) {
   return (
     <button className="tree-move" onClick={onClick}>
       <b>{m.san}</b>
-      <span className="tree-count">{m.games} of {total}{m.games < EARLY_SIGN && <em className="early">early sign</em>}{line && <em className="early" data-line>your line</em>}</span>
+      <span className="tree-count">{m.games} of {total}{m.games < EARLY_SIGN && <em className="early">early sign</em>}{lesson && <em className="early" data-line>your lesson</em>}</span>
       <strong>{percent((100 * m.win) / m.games)}<span className="sr"> won</span></strong>
       <Results row={m} />
       {better && <span className="tree-slip">Repeated mistake: costs {Math.round(cost!)} points of win chance. {better} is better.</span>}

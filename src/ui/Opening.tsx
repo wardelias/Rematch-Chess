@@ -6,11 +6,11 @@ import { EARLY_SIGN } from '../core/report.ts'
 import type { Puzzle } from '../core/training.ts'
 import { openingTrouble } from '../core/trouble.ts'
 import { ARROW, Board } from './Board.tsx'
-import { FOLLOWED } from '../core/lines.ts'
-import { masteryKey, stepsAt, WINS } from '../core/mastery.ts'
+import { stepsOf, taughtIn } from '../core/lesson.ts'
+import { LASTED, lessonsDone, masteryKey, stepsAt, WINS } from '../core/mastery.ts'
 import { useMastery, usePast, type OpeningMastery } from './mastery.ts'
 import { Tree } from './Tree.tsx'
-import { COLOR, numbered, opponentName, plural, shortDate } from './format.ts'
+import { COLOR, contents, numbered, opponentName, plural, shortDate } from './format.ts'
 import { GameCard } from './Games.tsx'
 import { useLine, useTraining, type Training } from './hooks.ts'
 import { playOn, toArrow, told } from './moves.ts'
@@ -36,6 +36,8 @@ export default function Opening({ set }: { set: string }) {
   const inside = useMemo(() => (row && past ? gamesIn(row, past) : []), [row, past])
   const known = useMemo(() => (row ? [row, ...branches.filter((b) => b.name !== OTHER_LINES)] : []), [row, branches])
   const mastery = useMastery(known)
+  const own = mastery && row ? mastery.get(masteryKey(row))?.saved : undefined
+  const taught = useMemo(() => ({ ...own?.taught, ...(own?.lesson && taughtIn(own.lesson)) }), [own])
   const [shown, setShown] = useState(GAMES)
   const [all, setAll] = useState(false)
   if (!coach) return <p className="quiet">Loading your openings…</p>
@@ -66,7 +68,7 @@ export default function Opening({ set }: { set: string }) {
       </div>
       <Advice row={row} picture={picture} habits={openingHabits(row, coach.habits).length} timeClass={timeClass} rest={rest} />
       {mastery && row.verdict !== 'early' && <Goals set={set} m={mastery.get(masteryKey(row))!} sample={sample} />}
-      {inside.length > 1 && <Tree side={row.side} games={inside} habits={coach.habits} line={mastery?.get(masteryKey(row))?.saved.line} />}
+      {inside.length > 1 && <Tree side={row.side} games={inside} habits={coach.habits} taught={taught} />}
       {spots.length > 0 && <Trouble set={set} spots={spots} training={training} more={openingHabits(row, coach.habits).length > spots.length} />}
       {branches.length > 0 && (
         <section>
@@ -151,7 +153,8 @@ function Trouble({ set, spots, training, more }: { set: string; spots: Puzzle[];
 /** What's left to do for each of the three stars. Finished goals stay. */
 function Goals({ set, m, sample }: { set: string; m: OpeningMastery; sample: boolean }) {
   const [learned, fixed, won] = m.stars
-  const line = m.saved.line
+  const { lesson, clean } = m.saved
+  const count = lessonsDone(m.saved)
   const from = stepsAt(m.level)
   return (
     <section className="mastery" aria-label="Opening mastery">
@@ -160,13 +163,14 @@ function Goals({ set, m, sample }: { set: string; m: OpeningMastery; sample: boo
         <div>
           <h2>Mastery level {m.level}</h2>
           <div className="meter"><i style={{ width: `${(100 * (m.steps - from)) / (m.next - from)}%` }} /></div>
-          <p className="basis">{plural(m.next - m.steps, 'step')} to level {m.level + 1}. A learned line, a line you still know on another day, a solved mistake and each of your first {WINS} real wins with your line are one step.</p>
+          <p className="basis">{plural(m.next - m.steps, 'step')} to level {m.level + 1}. A learned lesson, a lesson you still know on another day, a solved mistake and each of your first {WINS} real wins after it are one step.</p>
         </div>
       </div>
       <ol className="goals">
         <li data-done={learned || undefined}>
-          <div><b>{learned && <Tick />} {learned ? 'Line learned' : 'Learn the line'}</b><p>{learned && line ? numbered(line.map((x) => x.san)) : 'Your first 8 to 10 moves, checked by the engine.'}</p></div>
-          <Link href={`/learn/${set}`} className={`button ${learned ? '' : 'primary'}`}>{learned ? 'Practise' : 'Learn it'}</Link>
+          <div><b>{learned && <Tick />} {learned ? (count ? `${plural(count, 'lesson')} learned` : 'Nothing to fix here') : 'Learn better moves'}</b>
+            <p>{lesson ? `${clean?.length ? 'Learned' : 'Next'}: ${contents(stepsOf(lesson))}.` : learned ? 'Check your newest games for more to learn.' : 'Only what you don\'t play well yet, from your own games.'}</p></div>
+          <Link href={`/learn/${set}`} className={`button ${learned && (!lesson || clean?.length) ? '' : 'primary'}`}>{lesson && clean?.length ? 'Practise' : learned ? 'Next lesson' : 'Learn'}</Link>
         </li>
         <li data-done={fixed || undefined}>
           <div><b>{fixed && <Tick />} {fixed ? 'Mistakes fixed' : 'Fix your mistakes'}</b>
@@ -175,7 +179,7 @@ function Goals({ set, m, sample }: { set: string; m: OpeningMastery; sample: boo
         </li>
         <li data-done={won || undefined}>
           <div><b>{won && <Tick />} {won ? 'Winning with it' : 'Win with it'}</b>
-            <p>{sample ? `Win ${WINS} real games that follow your line for ${FOLLOWED} moves or more. The sample player gets no new games.` : won ? `${plural(m.wins, 'real game')} won after ${FOLLOWED} or more moves of your line.` : learned ? `${m.wins} of ${WINS} real wins that follow your line for ${FOLLOWED} moves or more.` : `Learn the line, then win ${WINS} real games with it.`}</p></div>
+            <p>{sample ? `Win ${WINS} real games after your lesson without slipping on its moves. The sample player gets no new games.` : won ? `${plural(m.wins, 'real game')} won without slipping on your lesson's moves.` : learned ? `${m.wins} of ${WINS} real wins without slipping on your lesson's moves. Games under ${LASTED} moves don't count.` : `Learn the moves, then win ${WINS} real games without slipping on them.`}</p></div>
         </li>
       </ol>
     </section>

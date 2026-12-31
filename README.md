@@ -19,8 +19,8 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 - **Did it work?** Each visit fetches your new games and looks for those positions. A habit you've trained is "Not seen yet", "Still there", "Improving" or "Broken" (a good move in the last three real games that got there), with a before and after count and links to the games.
 - **Openings.** Every opening you meet, by color, with wins, draws, losses and a verdict: keep it, about even or fix it. Each one has its variations, your repeated mistakes on a board, a drill, and where its losses are decided. That last part tells a bad opening from a good one you lose later.
 - **Your move tree.** Step through an opening on the board. Every move shows how often it was played there and how often you won, and your repeated mistakes are marked. Games are grouped by move order.
-- **Learn the line.** Practise the first 8 to 10 moves of an opening, first with arrows, then from memory. It counts as learned after one run without a miss.
-- **Opening mastery.** Three stars per opening: learn the line, fix its mistakes, and win three real games that follow the line for four moves or more. Levels grow with each of those steps. None of it is taken back.
+- **Opening lessons.** Only what you don't play well yet, from positions in your own games. Each move is a **Fix** (a costly move you keep playing), **Settle** (you've found the right move before, but not every time) or **New** (you've never played it there), with what you played and what it cost. You learn the moves with arrows, then from memory.
+- **Opening mastery.** Three stars per opening: learn a lesson, fix its mistakes, and win three real games without slipping on a move you learned. Levels grow with each of those steps. None of it is taken back.
 - **Bosses.** Your losses grouped by what decided them. Every position you solve takes a bite out of the boss, and beating one unlocks the next.
 - **XP, levels, stars and combos** for training, and a streak with one free rest day a week.
 - **A week plan** with one thing to do each day, and coaching text with a bit of humor.
@@ -54,13 +54,15 @@ This is separate from the game analysis below, because small opening mistakes co
    - **Rushed:** a blunder played in 5 seconds or less with over half your clock left.
    - **Thrown win:** you had been +2 or better.
 
-### Lines to learn
+### Opening lessons
 
-1. **Your moves.** Rematch takes the move you play most in each position, if you've played it there three times or more. The engine checks it at depth 15, and a move that seems to cost 5 points of win chance or more gets a second look at depth 18.
-2. **Better moves.** If it still costs that much, another move you play there takes its place, or else the engine's best. The screen says which move was swapped and what it cost. Your first two moves choose the opening, so they're only swapped at 10 points.
-3. **Their moves.** The other side plays what you meet most. Where fewer than three of your games got that far, the engine picks for both sides.
+1. **Your positions.** Rematch goes through the positions you reach most in an opening, up to 24 of them, each from three games or more. Your first two moves choose the opening, so they're never questioned.
+2. **What you already do well is left out.** That's any position where your moves cost less than 2 points of win chance on average, where you play one sound move at least half the time, or where your last three games went right.
+3. **The rest is what you learn.** The engine checks your moves at depth 15, and the costly ones again at depth 18. Only a move that costs 5 points or more gets into a lesson. The positions where you lose the most in total come first.
+4. **Replies that give you trouble.** If you win clearly less often after one of the other side's replies, over ten games or more, the lesson has a path against it.
+5. **Few mistakes?** Then the lesson follows your most common paths until they reach a costly move, or one move past where your games end.
 
-A saved line doesn't change when new games come in, so what you've learned stays valid.
+The next lesson never repeats what you've learned. An opening with nothing to teach says so.
 
 ### AI coach
 
@@ -129,7 +131,7 @@ The AI coach is off until you add these environment variables on Vercel:
 | `ANTHROPIC_API_KEY` | A key from the Claude Console. Mark it as sensitive. |
 | `AI_MONTHLY_USD` | Most to spend per calendar month. 5 if you leave it out, 0 turns the AI off. |
 
-To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. `scripts/lines.ts` makes the move tree and the lines. The coaching text in `words.json` is written by hand, and the tests check it against the new numbers. Opponents' usernames are removed from the sample.
+To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. `scripts/lessons.ts` makes the move tree and the first lessons. The coaching text in `words.json` is written by hand, and the tests check it against the new numbers. Opponents' usernames are removed from the sample.
 
 ## License
 

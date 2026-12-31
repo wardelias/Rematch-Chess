@@ -1,3 +1,4 @@
+import type { Step } from '../core/lesson.ts'
 import type { GameSummary, Mistake, TimeClass } from '../core/types.ts'
 
 export const TIME_CLASSES: { key: TimeClass; label: string }[] = [
@@ -32,3 +33,10 @@ export const severity = (m: Mistake) => {
 }
 
 export const percent = (n: number) => `${Math.round(n)}%`
+
+/** `2 fixes, 1 to settle and 2 new moves`. */
+export function contents(steps: Step[]): string {
+  const n = (k: Step['kind']) => steps.filter((s) => s.kind === k).length
+  const parts = [n('fix') && plural(n('fix'), 'fix', 'fixes'), n('settle') && `${n('settle')} to settle`, n('new') && plural(n('new'), 'new move')].filter(Boolean) as string[]
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
+}

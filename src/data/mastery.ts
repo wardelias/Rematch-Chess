@@ -1,5 +1,6 @@
-import { sameLine, type LineMove } from '../core/lines.ts'
-import type { Mastery } from '../core/mastery.ts'
+import { taughtIn, type Lesson } from '../core/lesson.ts'
+import { lessonsDone, lessonsKept, type Mastery } from '../core/mastery.ts'
+import type { Side } from '../core/types.ts'
 import { dayKey } from '../core/levels.ts'
 import { db, type SavedMastery } from './db.ts'
 import { addDay, keepStorage } from './schedule.ts'
@@ -22,25 +23,32 @@ function update(player: string, opening: string, change: (m: Mastery) => Mastery
   })
 }
 
-/** Other openings of the same color with the very same line. */
-const twins = async (player: string, opening: string, line?: LineMove[]) =>
-  [...await loadMastery(player)].filter(([key, m]) => key !== opening && key[0] === opening[0] && sameLine(m.line, line))
-
-/** Keeps a new line. One that's there already stays, so what was learned doesn't change. A line known under another name is known here too. */
-export async function saveLine(player: string, opening: string, line: LineMove[]): Promise<SavedMastery> {
-  const twin = (await twins(player, opening, line)).find(([, m]) => m.learned)?.[1]
-  return update(player, opening, (m) => (m.line ? {} : { line, ...(twin && !m.learned && { learned: twin.learned, clean: twin.clean }) }))
+/** Every position learned with this color, in any opening. */
+export async function learnedPositions(player: string, side: Side): Promise<Set<string>> {
+  return new Set([...await loadMastery(player)].filter(([key]) => key[0] === side).flatMap(([, m]) => Object.keys(m.taught ?? {})))
 }
+
+/** Starts a lesson, unless one is there already. */
+export const saveLesson = (player: string, opening: string, lesson: Lesson) => update(player, opening, (m) => (m.lesson ? {} : { lesson, clean: [], done: lessonsDone(m), kept: lessonsKept(m) }))
+
+/** Makes room for the next lesson. What was reached stays. */
+export const endLesson = (player: string, opening: string) => update(player, opening, (m) => ({ lesson: undefined, clean: [], done: lessonsDone(m), kept: lessonsKept(m) }))
+
+/** An opening with nothing left to teach has its first star. */
+export const saveSound = (player: string, opening: string, now = Date.now()) => update(player, opening, (m) => (m.learned ? {} : { learned: now, done: 0 }))
 
 /** Records a run from memory without a miss. */
 export async function saveClean(player: string, opening: string, now = new Date()): Promise<'learned' | 'remembered' | 'again'> {
   let was: 'learned' | 'remembered' | 'again' = 'again'
-  const { line } = await update(player, opening, (m) => {
+  await update(player, opening, (m) => {
     const clean = addDay(m.clean, dayKey(now))
-    was = !m.learned ? 'learned' : clean.length === 2 && m.clean?.length === 1 ? 'remembered' : 'again'
-    return { learned: m.learned ?? now.getTime(), clean }
+    was = !m.clean?.length ? 'learned' : clean.length === 2 && m.clean.length === 1 ? 'remembered' : 'again'
+    return {
+      learned: m.learned ?? now.getTime(), clean,
+      done: lessonsDone(m) + (was === 'learned' ? 1 : 0), kept: lessonsKept(m) + (was === 'remembered' ? 1 : 0),
+      taught: { ...m.taught, ...(m.lesson && taughtIn(m.lesson)) },
+    }
   })
-  for (const [key] of await twins(player, opening, line)) await update(player, key, (m) => ({ learned: m.learned ?? now.getTime(), clean: addDay(m.clean, dayKey(now)) }))
   keepStorage()
   return was
 }

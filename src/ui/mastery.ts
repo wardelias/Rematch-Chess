@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { liveQuery } from 'dexie'
 import { LINE_PLIES, type PastGame } from '../core/history.ts'
 import { learnable, masteryKey, standing, winsWith, type Mastery, type Standing } from '../core/mastery.ts'
-import { gamesIn, inOpening, openingStats, type OpeningStats } from '../core/repertoire.ts'
+import { gamesIn, inOpening, type OpeningStats } from '../core/repertoire.ts'
 import { openingTrouble } from '../core/trouble.ts'
 import { EARLY_SIGN } from '../core/report.ts'
 import { loadMastery, saveReached } from '../data/mastery.ts'
@@ -82,9 +82,4 @@ export function useMastery(rows: OpeningStats[]): Map<string, OpeningMastery> | 
     }
   }, [found, id])
   return found
-}
-
-export const useOpenings = () => {
-  const { coach } = usePlayer()
-  return useMemo(() => openingStats(coach?.history ?? []), [coach])
 }
