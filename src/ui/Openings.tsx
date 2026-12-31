@@ -6,8 +6,11 @@ import { costliestOpening, lineKey, openingHabits, openingSet, openingStats, typ
 import type { Side } from '../core/types.ts'
 import { Board } from './Board.tsx'
 import { COLOR, percent, plural } from './format.ts'
+import { masteryKey, type Standing } from '../core/mastery.ts'
+import { useMastery, type OpeningMastery } from './mastery.ts'
 import { usePlayer } from './player.tsx'
 import { Rook } from './Rook.tsx'
+import { Tick } from './Tick.tsx'
 
 export const VERDICT = { keep: 'Keep it', even: 'About even', fix: 'Fix it', early: 'Too early to tell' }
 export const share = (n: number, row: OpeningStats) => percent((100 * n) / row.games)
@@ -20,6 +23,8 @@ export function Openings() {
   const { coach } = usePlayer()
   const [side, setSide] = useState(lastSide)
   const rows = useMemo(() => openingStats(coach?.history ?? []), [coach])
+  const firm = useMemo(() => rows.filter((r) => r.verdict !== 'early'), [rows])
+  const mastery = useMastery(firm)
   if (!coach || (!rows.length && coach.checking)) return <><h1>Your openings</h1><p className="quiet">Reading your games…</p></>
   if (!rows.length) return <div className="message"><Rook mood="ok" /><h1>No openings yet</h1><p>Play a few rated games, or pick another time control on the Coach page.</p></div>
   const mine = rows.filter((r) => r.side === side)
@@ -33,7 +38,7 @@ export function Openings() {
         {(['w', 'b'] as const).map((s) => <button key={s} aria-pressed={side === s} onClick={() => pick(s)}>As {COLOR[s]}</button>)}
       </div>
       <p className="basis openings-basis">Your {coach.scanned.classes.join(' and ')} games from the last 12 months.{coach.checking && ' Still checking for repeated mistakes, so more can show up.'}</p>
-      {main.length > 0 ? <ul className="cards">{main.map((r) => <li key={r.name}><OpeningCard row={r} /></li>)}</ul>
+      {main.length > 0 ? <ul className="cards">{main.map((r) => <li key={r.name}><OpeningCard row={r} mastery={mastery?.get(masteryKey(r))} /></li>)}</ul>
         : <p className="quiet">No opening has {EARLY_SIGN} games as {COLOR[side]} yet.</p>}
       {rare.length > 0 && (
         <details className="more others" open={!main.length}>
@@ -71,7 +76,7 @@ function FixFirst({ rows }: { rows: OpeningStats[] }) {
 }
 
 /** Wins, draws and losses as parts of one bar. */
-export function Results({ row }: { row: OpeningStats }) {
+export function Results({ row }: { row: Pick<OpeningStats, 'win' | 'draw' | 'loss'> }) {
   return (
     <span className="results" aria-hidden="true">
       {(['win', 'draw', 'loss'] as const).map((r) => row[r] > 0 && <i key={r} data-result={r} style={{ flexGrow: row[r] }} />)}
@@ -95,7 +100,16 @@ export function OpeningBoard({ row }: { row: OpeningStats }) {
   return at ? <Board small fen={at.fen} side={row.side} last={at.last} /> : <div className="board-space" />
 }
 
-function OpeningCard({ row: r }: { row: OpeningStats }) {
+/** The three stars of an opening: line learned, mistakes fixed, won with it. */
+export function MiniStars({ stars }: { stars: Standing['stars'] }) {
+  return (
+    <span className="mini-stars" role="img" aria-label={`${stars.filter(Boolean).length} of 3 stars`}>
+      {stars.map((on, i) => <svg key={i} viewBox="0 0 24 24" data-on={on || undefined}><path d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z" /></svg>)}
+    </span>
+  )
+}
+
+function OpeningCard({ row: r, mastery }: { row: OpeningStats; mastery?: OpeningMastery }) {
   const { coach } = usePlayer()
   const habits = openingHabits(r, coach!.habits).length
   return (
@@ -106,16 +120,16 @@ function OpeningCard({ row: r }: { row: OpeningStats }) {
         <Results row={r} />
         <p><b>{share(r.win, r)} won</b>, {share(r.draw, r)} drawn, {plural(r.games, 'game')}</p>
         {habits > 0 && <p>{plural(habits, 'repeated mistake')}</p>}
-        <span className="badge" data-verdict={r.verdict}>{VERDICT[r.verdict]}</span>
+        <span className="card-foot"><span className="badge" data-verdict={r.verdict}>{VERDICT[r.verdict]}</span>{mastery && <span className="card-level"><MiniStars stars={mastery.stars} /> Level {mastery.level}</span>}</span>
       </div>
     </Link>
   )
 }
 
-export function OpeningRow({ row: r, label, plain }: { row: OpeningStats; label: string; plain?: boolean }) {
+export function OpeningRow({ row: r, label, plain, learned }: { row: OpeningStats; label: string; plain?: boolean; learned?: boolean }) {
   const inside = (
     <>
-      <span className="row-name"><b>{label}</b><span>{plural(r.games, 'game')}{r.verdict === 'early' && <em className="early">early sign</em>}</span></span>
+      <span className="row-name"><b>{label}</b><span>{plural(r.games, 'game')}{r.verdict === 'early' && <em className="early">early sign</em>}{learned && <em className="early" data-line><Tick /> line learned</em>}</span></span>
       <Results row={r} />
       <strong>{share(r.win, r)}<span className="sr"> won</span></strong>
     </>

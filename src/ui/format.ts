@@ -18,6 +18,8 @@ export const dateRange = (from: number, to: number) =>
 
 /** `12.` for White's move, `12…` for Black's. */
 export const moveNumber = (ply: number) => `${Math.ceil(ply / 2)}${ply % 2 ? '.' : '…'}`
+/** `e4 c6 d4` -> `1. e4 c6 2. d4`. */
+export const numbered = (line: string[]) => line.map((san, i) => (i % 2 ? san : `${i / 2 + 1}.\u00a0${san}`)).join(' ')
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 /** The sample player's opponents have no names. */
 export const opponentName = (g: GameSummary) => (g.opponent.name ? `${g.opponent.name} (${g.opponent.rating})` : `an opponent rated ${g.opponent.rating}`)

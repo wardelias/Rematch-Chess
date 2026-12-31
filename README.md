@@ -18,6 +18,9 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 - **Play it out.** After a solved position, play five moves against the engine without losing more than 10 points of win chance.
 - **Did it work?** Each visit fetches your new games and looks for those positions. A habit you've trained is "Not seen yet", "Still there", "Improving" or "Broken" (a good move in the last three real games that got there), with a before and after count and links to the games.
 - **Openings.** Every opening you meet, by color, with wins, draws, losses and a verdict: keep it, about even or fix it. Each one has its variations, your repeated mistakes on a board, a drill, and where its losses are decided. That last part tells a bad opening from a good one you lose later.
+- **Your move tree.** Step through an opening on the board. Every move shows how often it was played there and how often you won, and your repeated mistakes are marked. Games are grouped by move order.
+- **Learn the line.** Practise the first 8 to 10 moves of an opening, first with arrows, then from memory. It counts as learned after one run without a miss.
+- **Opening mastery.** Three stars per opening: learn the line, fix its mistakes, and win three real games that follow the line for four moves or more. Levels grow with each of those steps. None of it is taken back.
 - **Bosses.** Your losses grouped by what decided them. Every position you solve takes a bite out of the boss, and beating one unlocks the next.
 - **XP, levels, stars and combos** for training, and a streak with one free rest day a week.
 - **A week plan** with one thing to do each day, and coaching text with a bit of humor.
@@ -50,6 +53,14 @@ This is separate from the game analysis below, because small opening mistakes co
    - **Time trouble:** you lost on time, or had under a tenth of your clock left.
    - **Rushed:** a blunder played in 5 seconds or less with over half your clock left.
    - **Thrown win:** you had been +2 or better.
+
+### Lines to learn
+
+1. **Your moves.** Rematch takes the move you play most in each position, if you've played it there three times or more. The engine checks it at depth 15, and a move that seems to cost 5 points of win chance or more gets a second look at depth 18.
+2. **Better moves.** If it still costs that much, another move you play there takes its place, or else the engine's best. The screen says which move was swapped and what it cost. Your first two moves choose the opening, so they're only swapped at 10 points.
+3. **Their moves.** The other side plays what you meet most. Where fewer than three of your games got that far, the engine picks for both sides.
+
+A saved line doesn't change when new games come in, so what you've learned stays valid.
 
 ### AI coach
 
@@ -118,7 +129,7 @@ The AI coach is off until you add these environment variables on Vercel:
 | `ANTHROPIC_API_KEY` | A key from the Claude Console. Mark it as sensitive. |
 | `AI_MONTHLY_USD` | Most to spend per calendar month. 5 if you leave it out, 0 turns the AI off. |
 
-To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. The coaching text in `words.json` is written by hand, and the tests check it against the new numbers. Opponents' usernames are removed from the sample.
+To rebuild the sample player, run `scripts/analyze.ts` as above, then `node scripts/make-sample.ts results.json <name>`. `scripts/habits.ts` makes the repeated moves and opening scores. `scripts/lines.ts` makes the move tree and the lines. The coaching text in `words.json` is written by hand, and the tests check it against the new numbers. Opponents' usernames are removed from the sample.
 
 ## License
 

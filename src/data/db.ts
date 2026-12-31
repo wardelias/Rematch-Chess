@@ -3,6 +3,7 @@ import type { Checks, CoachData } from '../core/habits.ts'
 import type { PastGame } from '../core/history.ts'
 import type { Coaching } from '../core/coach.ts'
 import type { Roster } from '../core/bosses.ts'
+import type { Mastery } from '../core/mastery.ts'
 import type { Daily } from '../core/training.ts'
 import type { GameDetail, GameSummary, Mistake, TimeClass } from '../core/types.ts'
 
@@ -85,6 +86,12 @@ export interface SavedPlay {
   fives?: string[]
   fights?: string[]
 }
+/** What was reached in one opening, and the line learned for it. */
+export interface SavedMastery extends Mastery {
+  /** `player|w Caro-Kann Defense`, see lineKey. */
+  key: string
+  player: string
+}
 /** Coaching words from the server. */
 export interface SavedWords {
   player: string
@@ -106,6 +113,7 @@ export const db = new Dexie('rematch') as Dexie & {
   follow: EntityTable<SavedFollow, 'key'>
   play: EntityTable<SavedPlay, 'player'>
   words: EntityTable<SavedWords, 'player'>
+  mastery: EntityTable<SavedMastery, 'key'>
 }
 
 db.version(1).stores({
@@ -118,5 +126,7 @@ db.version(1).stores({
 db.version(2).stores({ coach: 'key', past: 'key', runs: 'key', follow: 'key, player', play: 'player' })
 
 db.version(3).stores({ words: 'player' })
+
+db.version(4).stores({ mastery: 'key, player' })
 
 export const gameKey = (player: string, id: string) => `${player}|${id}`

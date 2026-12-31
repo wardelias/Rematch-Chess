@@ -22,7 +22,7 @@ export async function loadSolved(player: string): Promise<SolvedPosition[]> {
 
 let asked = false
 /** Asks the browser not to clear saved progress when it runs low on space. */
-function keepStorage() {
+export function keepStorage() {
   if (asked) return
   asked = true
   navigator.storage?.persist?.().catch(() => {})

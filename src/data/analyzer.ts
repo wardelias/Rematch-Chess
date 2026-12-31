@@ -35,7 +35,7 @@ type Show = (change: Partial<Progress>) => void
 
 /** Habits are looked for in rapid and blitz together, whichever of the two is open. */
 const habitClasses = (tc: TimeClass): TimeClass[] => (tc === 'rapid' || tc === 'blitz' ? ['rapid', 'blitz'] : [tc])
-const coachKey = (player: string, tc: TimeClass) => `${player}|${habitClasses(tc).join('+')}`
+export const coachKey = (player: string, tc: TimeClass) => `${player}|${habitClasses(tc).join('+')}`
 
 const IDLE: Progress = { player: null, timeClass: 'rapid', phase: 'idle', error: null, done: 0, firstDone: 0, pace: null, coach: null, settled: false }
 

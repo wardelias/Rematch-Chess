@@ -1,7 +1,7 @@
 import type { Outcome } from './review.ts'
 
 /** What training is worth. A miss costs nothing. */
-export const XP = { clean: 10, helped: 5, playedOut: 10, boss: 50, habit: 100 }
+export const XP = { clean: 10, helped: 5, playedOut: 10, boss: 50, habit: 100, line: 40, remembered: 20 }
 /** Extra for each first-try answer in a row after the first, up to a limit. */
 const COMBO = 2
 const COMBO_MAX = 10
