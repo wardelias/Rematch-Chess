@@ -4,15 +4,15 @@ import '@fontsource-variable/fredoka/wght.css'
 import '@fontsource-variable/nunito/wght.css'
 import './styles.css'
 import { App } from './ui/App.tsx'
+import { Crash } from './ui/Crash.tsx'
 
-// A page left open while a new version goes live asks for files that are gone. Loading it again gets the new ones.
-// At most once a minute, so a real outage doesn't reload forever.
+declare global {
+  interface Window { rematchReload?(): boolean }
+}
+
+// A page left open while a new version goes live asks for files that are gone. See public/recover.js.
 window.addEventListener('vite:preloadError', (e) => {
-  const last = Number(sessionStorage.getItem('reloaded'))
-  if (Date.now() - last < 60_000) return
-  sessionStorage.setItem('reloaded', String(Date.now()))
-  e.preventDefault()
-  location.reload()
+  if (window.rematchReload?.()) e.preventDefault()
 })
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><Crash><App /></Crash></StrictMode>)
