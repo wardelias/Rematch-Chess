@@ -31,6 +31,8 @@ export interface Progress {
   settled: boolean
 }
 
+type Show = (change: Partial<Progress>) => void
+
 /** Habits are looked for in rapid and blitz together, whichever of the two is open. */
 const habitClasses = (tc: TimeClass): TimeClass[] => (tc === 'rapid' || tc === 'blitz' ? ['rapid', 'blitz'] : [tc])
 const coachKey = (player: string, tc: TimeClass) => `${player}|${habitClasses(tc).join('+')}`
@@ -98,18 +100,20 @@ class Analyzer {
   }
 
   /** Reads a year of games, fetching only the new ones. No engine needed, so opening scores are there within seconds. */
-  private async history(player: string, timeClass: TimeClass, archive: Archive): Promise<PastGame[]> {
+  private async history(player: string, timeClass: TimeClass, archive: Archive, set: Show, signal: AbortSignal): Promise<PastGame[]> {
     const key = coachKey(player, timeClass)
     const [saved, kept] = await Promise.all([db.coach.get(key), db.past.get(key)])
-    if (saved) this.set({ coach: saved.data })
+    // Rows saved by an interrupted check can lack the history. Their habits are still good, and get a new history below.
+    if (saved?.data.history && saved.data.scanned) set({ coach: saved.data })
     const classes = habitClasses(timeClass)
     const start = Date.now() / 1000 - HISTORY_DAYS * DAY
     // Games saved before opening names were fixed.
     const old = (kept?.games ?? []).filter((g) => g.endTime > start).map((g) => ({ ...g, opening: fixOpening(g.opening) }))
     const fresh = await archive.since(Math.max(start, ...old.map((g) => g.endTime)), classes)
     const games = [...old, ...fresh.map((g) => toPast(g, player))]
+    signal.throwIfAborted()
     await db.past.put({ key, games })
-    this.set({
+    set({
       coach: {
         history: games.map(({ line: _, url: __, ...g }) => g),
         scanned: { games: games.length, classes },
@@ -122,15 +126,17 @@ class Analyzer {
   }
 
   /** Looks for repeated moves, and at how the known ones went in games played since. */
-  private async habits(player: string, timeClass: TimeClass, games: PastGame[], engines: Checker[], signal: AbortSignal) {
+  private async habits(player: string, timeClass: TimeClass, games: PastGame[], engines: Checker[], set: Show, signal: AbortSignal) {
     const key = coachKey(player, timeClass)
     const [saved, followed] = await Promise.all([db.coach.get(key), db.follow.where('player').equals(player).toArray()])
     const keep = new Set(followed.map((f) => f.key.slice(player.length + 1)))
     const known = saved?.data.habits ?? []
-    const save = (habits: Habit[], checking: CoachData['checking'], checks: Checks) => {
-      const coach: CoachData = { ...this.progress.coach!, habits, checking }
-      this.set({ coach })
-      return db.coach.put({ key, data: coach, checks })
+    const save = async (habits: Habit[], checking: CoachData['checking'], checks: Checks) => {
+      // The position being checked still finishes after an interruption. By then the rest of the record belongs to another run, or is gone.
+      if (signal.aborted || !this.progress.coach) return
+      const coach: CoachData = { ...this.progress.coach, habits, checking }
+      set({ coach })
+      await db.coach.put({ key, data: coach, checks })
     }
     let last = performance.now()
     let shown = known.length
@@ -143,7 +149,7 @@ class Analyzer {
       onSettled: (done, found, checks) => {
         if (!full) return
         void save(keepKnown(found), { done, total }, { ...old, ...checks })
-        this.set({ settled: true })
+        set({ settled: true })
       },
       onProgress: (done, found, checks) => {
         // A new find shows at once. Otherwise this only keeps the count moving.
@@ -167,10 +173,12 @@ class Analyzer {
     signal.throwIfAborted()
     await save(habits, null, checks)
     signal.throwIfAborted()
-    this.set({ settled: true })
+    set({ settled: true })
   }
 
   private async work(player: string, timeClass: TimeClass, signal: AbortSignal) {
+    // An interrupted run has nothing to show any more: the screen may already be on another player or time control.
+    const set: Show = (change) => { if (!signal.aborted) this.set(change) }
     const runKey = `${player}|${timeClass}|${ANALYSIS_VERSION}`
     const [rows, run] = await Promise.all([db.games.where('player').equals(player).toArray(), db.runs.get(runKey)])
     const mine = rows.map((r) => r.summary).filter((g) => g.version === ANALYSIS_VERSION && g.timeClass === timeClass)
@@ -180,7 +188,7 @@ class Analyzer {
     const settled = mine.filter((g) => g.endTime <= from).length
     const archive = new Archive(player, signal)
     const games = archive.newestFirst(timeClass, from)
-    const past = this.history(player, timeClass, archive)
+    const past = this.history(player, timeClass, archive, set, signal)
     past.catch(() => {})
     const cache = new Map<string, Evaluation>()
     const stamps: number[] = []
@@ -188,12 +196,12 @@ class Analyzer {
     let done = settled
     let firstDone = Math.min(FIRST_BATCH, settled)
     let newest = from
-    if (done) this.set({ phase: 'running', done, firstDone })
+    if (done) set({ phase: 'running', done, firstDone })
 
     const finish = (index: number) => {
       done++
       if (index < FIRST_BATCH) firstDone = Math.min(FIRST_BATCH, firstDone + 1)
-      this.set({ phase: 'running', done, firstDone })
+      set({ phase: 'running', done, firstDone })
     }
     const nextNew = async (): Promise<{ raw: RawGame; index: number } | null> => {
       for (;;) {
@@ -230,7 +238,7 @@ class Analyzer {
         },
       }
       try {
-        await this.habits(player, timeClass, await past, lanes > 1 ? [checker(0), helper] : [checker(0)], signal)
+        await this.habits(player, timeClass, await past, lanes > 1 ? [checker(0), helper] : [checker(0)], set, signal)
       } finally {
         release()
       }
@@ -255,7 +263,7 @@ class Analyzer {
           })
           stamps.push(performance.now())
           if (stamps.length > 12) stamps.shift()
-          if (stamps.length > 3) this.set({ pace: (stamps.at(-1)! - stamps[0]) / (stamps.length - 1) / 1000 })
+          if (stamps.length > 3) set({ pace: (stamps.at(-1)! - stamps[0]) / (stamps.length - 1) / 1000 })
           finish(job.index)
         }
         if (index === 0 && !habitsTaken) await habits()
@@ -267,8 +275,9 @@ class Analyzer {
     await Promise.all(Array.from({ length: lanes }, (_, i) => lane(i)))
     signal.throwIfAborted()
     await db.runs.put({ key: runKey, upTo: newest })
+    signal.throwIfAborted()
     this.run = null
-    this.set({ phase: 'done' })
+    set({ phase: 'done' })
   }
 }
 
