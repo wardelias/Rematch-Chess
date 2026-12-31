@@ -84,6 +84,17 @@ export interface CoachData {
 /** The habits to work on first: one training set. */
 export const topHabits = (habits: Habit[]) => habits.filter(isCurrent).slice(0, 5)
 
+/**
+ * The habits to show and train: the top five, and the next five once every one of those is solved.
+ * Solved ones stay in the list.
+ */
+export function openHabits(habits: Habit[], solved: (h: Habit) => boolean): Habit[] {
+  const current = habits.filter(isCurrent)
+  let n = 5
+  while (n < current.length && current.slice(0, n).every(solved)) n += 5
+  return current.slice(0, n)
+}
+
 /** A habit with its story in real games since work on it began. */
 export interface Tracked {
   habit: Habit
@@ -105,9 +116,9 @@ export function track(habit: Habit, followed: Map<string, number>): Tracked {
  * Splits the habits into the ones still showing up and the ones on their way out.
  * Trained habits always stay in one of the two, so nothing being worked on disappears.
  */
-export function trackHabits(habits: Habit[], followed: Map<string, number>): { now: Tracked[]; leaving: Tracked[] } {
+export function trackHabits(habits: Habit[], followed: Map<string, number>, solved: (h: Habit) => boolean = () => false): { now: Tracked[]; leaving: Tracked[] } {
   const all = habits.map((h) => track(h, followed))
-  const top = new Set(topHabits(habits))
+  const top = new Set(openHabits(habits, solved))
   const rank = (t: Tracked) => (t.trained ? 0 : 2) + (t.status === 'broken' ? 0 : 1)
   return {
     now: all.filter((t) => t.status !== 'broken' && (top.has(t.habit) || (t.trained && isCurrent(t.habit)))),

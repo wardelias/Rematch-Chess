@@ -263,7 +263,7 @@ export const templateWords = (h: Habit): Words => ({
 export function templateDay(step: PlanStep, f?: Finding): PlanDay {
   switch (step.kind) {
     case 'habit': return { title: `Swap ${f!.played} for ${f!.best}`, text: 'Find the better move on the board until it feels normal.' }
-    case 'five': return { title: 'Today\'s 5', text: 'Five positions from your own games. Old ones come back when they\'re due.' }
+    case 'five': return { title: 'Today\'s 5', text: 'Five positions from your own games. A missed one comes back until you solve it.' }
     case 'boss': return { title: 'Fight a boss', text: 'Every position you solve takes a bite out of it.' }
     case 'real': return { title: 'Play real games', text: 'Then come back. Rematch checks whether the old moves are gone.' }
   }
@@ -292,9 +292,11 @@ export function wordsFor(h: Habit, coaching: Coaching | null): Words & { ai: boo
   return w && !checkWords(findingOf(h), w).length ? { ...w, ai: true } : { ...templateWords(h), ai: false }
 }
 
-export function weekPlan(habits: Habit[], coaching: Coaching | null): (PlanDay & { step: PlanStep; ai: boolean })[] {
-  return planSteps(habits.length).map((step, i) => {
-    const h = step.kind === 'habit' ? habits[step.finding] : undefined
+export function weekPlan(habits: (Habit | undefined)[], coaching: Coaching | null): (PlanDay & { step: PlanStep; ai: boolean })[] {
+  return planSteps(habits.length).map((planned, i) => {
+    const h = planned.kind === 'habit' ? habits[planned.finding] : undefined
+    // A habit that has dropped out of the last 12 months leaves its day to today's 5.
+    const step: PlanStep = planned.kind === 'habit' && !h ? { kind: 'five' } : planned
     const f = h && findingOf(h)
     const day = coaching?.plan[i]
     const same = !h || coaching?.of[step.finding!] === h.id
@@ -309,4 +311,27 @@ export function planDay(from: string | undefined, now: Date): number | null {
   const [ty, tm, td] = dayKey(now).split('-').map(Number)
   const day = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86_400_000)
   return day >= 0 && day < 7 ? day : null
+}
+
+/** What counts towards the tasks of a week. Days are written like `2026-12-30`. */
+export interface PlanRecord {
+  /** The date of each day of the plan. */
+  dates: string[]
+  solved(finding: number): boolean
+  /** Days on which today's 5 was finished, and on which a boss was fought. */
+  fives: string[]
+  fights: string[]
+  /** The day of the last real game. */
+  lastGame: string | null
+}
+
+/** Which tasks of the week are done. Each set or fight ticks the next open task of its kind, so doing more than planned counts too. */
+export function planDone(steps: PlanStep[], r: PlanRecord): boolean[] {
+  const inWeek = (days: string[]) => new Set(days.filter((d) => d >= r.dates[0] && d <= r.dates[r.dates.length - 1])).size
+  const left = { five: inWeek(r.fives), boss: inWeek(r.fights) }
+  return steps.map((step, i) => {
+    if (step.kind === 'habit') return r.solved(step.finding)
+    if (step.kind === 'real') return r.lastGame !== null && r.lastGame >= r.dates[i]
+    return left[step.kind]-- > 0
+  })
 }

@@ -9,5 +9,5 @@ export const mistake = (over: Partial<Mistake> = {}): Mistake => ({
 /** A position whose win chance before the mistake was `before`, from a game that ended at `endTime`. */
 export const puzzle = (key: string, before = 60, endTime = 0): Puzzle =>
   ({ key, mistake: mistake({ before }), game: { id: key, endTime } as Puzzle['game'], times: 1 })
-export const waiting = (due: number, over: Partial<Progress> = {}): Progress => ({ step: 1, due, solved: false, ...over })
+export const waiting = (due: number, over: Partial<Progress> = {}): Progress => ({ due, solved: false, ...over })
 export const keys = (set: Puzzle[]) => set.map((p) => p.key)

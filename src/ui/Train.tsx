@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Link } from 'wouter'
-import { levelOf, nextCombo, starsFor, XP, xpFor } from '../core/levels.ts'
-import type { Outcome } from '../core/review.ts'
-import { playable, unsolved, type Puzzle } from '../core/training.ts'
-import { award, follow, loadProgress, record, updatePlay } from '../data/schedule.ts'
+import { dayKey, levelOf, nextCombo, starsFor, XP, xpFor } from '../core/levels.ts'
+import { solvedIt, type Outcome } from '../core/review.ts'
+import { dailyDone, playable, SET_SIZE, unsolved, type Puzzle } from '../core/training.ts'
+import { addDay, award, follow, loadProgress, record, recordDaily, saveDaily, updatePlay } from '../data/schedule.ts'
 import { ARROW, Board } from './Board.tsx'
 import { loadTraining, NO_TRAINING, useEngine, usePlay } from './hooks.ts'
 import { Stars, Xp } from './Level.tsx'
@@ -20,13 +20,15 @@ interface Round { set: TrainingSet; leads: (Lead | null)[] }
 
 export default function Train({ set }: { set: string | null }) {
   const player = usePlayer()
-  const { games, coach, id } = player
+  const { games, coach, id, sample } = player
   const [round, setRound] = useState<Round | null>(null)
   const [count, setCount] = useState(0)
   const { phase, error } = useProgress()
   const ready = Boolean(games?.length || coach?.habits.length)
   const latest = useRef(player)
   latest.current = player
+  const settled = useRef(false)
+  settled.current = sample || phase === 'done'
 
   // Fixed at the start, so games that finish analysing meanwhile don't reshuffle it.
   useEffect(() => {
@@ -41,6 +43,11 @@ export default function Train({ set }: { set: string | null }) {
       if (boss && all.length && !training.roster.some(([key]) => key === boss)) {
         await updatePlay(id, () => ({ roster: [...training.roster, [boss, all.map((p) => p.key)]] })).catch(console.error)
       }
+      // Today's 5 is dealt once a day. Early on, before enough games are analysed, a short set isn't kept.
+      if (found.kind === 'today' && !found.daily && (found.round.length === SET_SIZE || (found.round.length && settled.current))) {
+        found.daily = { day: dayKey(new Date()), puzzles: found.round, outcomes: found.round.map(() => null) }
+      }
+      if (found.daily) await saveDaily(id, found.daily).catch(console.error)
       const leads = await Promise.all(found.round.map((p) => p.habit?.lead ?? (p.game && detail(p.game.id).then((d) => d && leadTo(d.sans, p.mistake.ply), () => null))))
       if (live) setRound({ set: found, leads })
     })()
@@ -58,13 +65,14 @@ export default function Train({ set }: { set: string | null }) {
   if (!puzzles.length) {
     const done = all.length > 0
     return (
-      <Message mood={done ? 'win' : 'ok'} title={!done ? 'Nothing to train yet' : kind === 'today' ? 'All caught up!' : kind === 'boss' ? `${title} is beaten!` : `${title}: all solved!`}
-        actions={kind === 'boss' ? <Link href="/bosses" className="button primary">See the bosses</Link> : <Link href="/" className="button primary">Back to Coach</Link>}>
+      <Message mood={done ? 'win' : 'ok'} title={!done ? 'Nothing to train yet' : kind === 'today' || kind === 'more' ? 'All caught up!' : kind === 'boss' ? `${title} is beaten!` : `${title}: all solved!`}
+        actions={<>{kind === 'boss' ? <Link href="/bosses" className="button primary">See the bosses</Link> : <Link href="/" className="button primary">Back to Coach</Link>}{done && <Link href="/solved" className="button">See what you've solved</Link>}</>}>
         {!done ? 'Positions come from your own mistakes. Check back when more games are analysed.'
-          : kind === 'today' ? 'Nothing is due right now. Play some real games and come back.' : 'You found every move in this set. Now do it in a real game.'}
+          : kind === 'today' || kind === 'more' ? 'You\'ve been through every position there is right now. Play some real games and come back.' : 'You found every move in this set. Now do it in a real game.'}
       </Message>
     )
   }
+  if (round.set.daily && dailyDone(round.set.daily)) return <Summary set={round.set} outcomes={round.set.daily.outcomes.map((o) => o!)} won={0} again={() => {}} earlier />
   return <Session key={count} round={round} again={() => { setRound(null); setCount(count + 1) }} />
 }
 
@@ -91,8 +99,11 @@ function Message({ mood = 'ok', title, children, actions }: { mood?: Mood; title
 function Session({ round: { set, leads }, again }: { round: Round; again(): void }) {
   const { id } = usePlayer()
   const puzzles = set.round
-  const [index, setIndex] = useState(0)
-  const [outcomes, setOutcomes] = useState<Outcome[]>([])
+  const [outcomes, setOutcomes] = useState<(Outcome | null)[]>(set.daily?.outcomes ?? puzzles.map(() => null))
+  const [index, setIndex] = useState(() => outcomes.indexOf(null))
+  // The next one still to do, wherever the set was picked up.
+  const after = outcomes.findIndex((o, i) => o === null && i !== index)
+  const next = after < 0 ? puzzles.length : after
   const [combo, setCombo] = useState(0)
   const [won, setWon] = useState<number[]>([])
   const getEngine = useEngine()
@@ -102,17 +113,19 @@ function Session({ round: { set, leads }, again }: { round: Round; again(): void
     if (xp) setWon((all) => [...all, xp])
     award(id, { xp, combo: inARow }).catch(console.error)
   }
-  if (index >= puzzles.length) return <Summary set={set} outcomes={outcomes} won={won.reduce((a, b) => a + b, 0)} again={again} />
+  if (index >= puzzles.length) return <Summary set={set} outcomes={outcomes.map((o) => o!)} won={won.reduce((a, b) => a + b, 0)} again={again} />
   const puzzle = puzzles[index]
   const left = set.left - outcomes.filter(solvedIt).length
   const answer = async (o: Outcome) => {
-    setOutcomes((all) => [...all, o])
-    const next = nextCombo(combo, o)
-    setCombo(next)
-    if (o !== 'skipped') gain(xpFor(o, next) + (set.boss && solvedIt(o) && left === 1 ? XP.boss : 0), next)
+    setOutcomes((all) => all.map((x, i) => (i === index ? o : x)))
+    if (set.daily) await recordDaily(id, set.daily.day, index, o)
+    if (set.boss) await updatePlay(id, (p) => ({ fights: addDay(p.fights, dayKey(new Date())) }))
+    const inARow = nextCombo(combo, o)
+    setCombo(inARow)
+    if (o !== 'skipped') gain(xpFor(o, inARow) + (set.boss && solvedIt(o) && left === 1 ? XP.boss : 0), inARow)
     // From here on, real games show whether the habit is gone.
     if (puzzle.habit && o !== 'skipped') await follow(id, puzzle.habit.id)
-    return record(id, puzzle.key, o)
+    return record(id, puzzle, o)
   }
   return (
     <div className="train">
@@ -125,7 +138,7 @@ function Session({ round: { set, leads }, again }: { round: Round; again(): void
       </header>
       <Solve key={puzzle.key} puzzle={puzzle} lead={leads[index]} getEngine={getEngine} onAnswer={answer} combo={combo}
         boss={set.boss && { key: set.boss, left }} onKept={() => gain(XP.playedOut)}
-        onNext={() => setIndex(index + 1)} next={index === puzzles.length - 1 ? 'Finish' : 'Next'} />
+        onNext={() => setIndex(next)} next={after < 0 ? 'Finish' : 'Next'} />
     </div>
   )
 }
@@ -141,9 +154,7 @@ function Health({ left, total }: { left: number; total: number }) {
   )
 }
 
-const solvedIt = (o: Outcome | undefined) => o === 'clean' || o === 'helped'
-
-function Dots({ total, now, outcomes }: { total: number; now: number; outcomes: Outcome[] }) {
+function Dots({ total, now, outcomes }: { total: number; now: number; outcomes: (Outcome | null)[] }) {
   return (
     <div className="dots" role="img" aria-label={`Position ${now + 1} of ${total}. ${outcomes.filter(solvedIt).length} solved.`}>
       {Array.from({ length: total }, (_, i) => (
@@ -167,25 +178,31 @@ export function Mute() {
 
 const RESULT: Record<Outcome, string> = { clean: 'First try', helped: 'Solved', shown: 'Comes back', skipped: 'Skipped' }
 
-function Summary({ set, outcomes, won, again }: { set: TrainingSet; outcomes: Outcome[]; won: number; again(): void }) {
+function Summary({ set, outcomes, won, again, earlier }: {
+  set: TrainingSet; outcomes: Outcome[]; won: number; again(): void
+  /** Finished before, and only being looked at again. */
+  earlier?: boolean
+}) {
   const { id } = usePlayer()
   const { kind, round, all, boss } = set
-  const [left, setLeft] = useState<{ left: number; total: number } | null>(null)
+  const [left, setLeft] = useState<{ left: number; total: number; back: boolean[] } | null>(null)
   const solved = outcomes.filter(solvedIt).length
-  const missed = outcomes.filter((o) => o === 'shown').length
+  // A miss only comes back if the position was never solved.
+  const back = outcomes.map((o, i) => o === 'shown' && (left?.back[i] ?? true))
+  const missed = back.filter(Boolean).length
   const saved = usePlay(id)
   const stars = starsFor(outcomes)
   const levelUp = saved?.xp !== undefined && won > 0 && levelOf(saved.xp).level > levelOf(saved.xp - won).level
-  useEffect(() => { if (stars) award(id, { stars }).catch(console.error) }, [id, stars])
+  useEffect(() => { if (stars && !earlier) award(id, { stars }).catch(console.error) }, [id, stars, earlier])
   useEffect(() => { if (levelUp) play('level') }, [levelUp])
   useEffect(() => {
-    if (solved) play('done')
-    void loadProgress(id).then((p) => setLeft({ left: unsolved(all, p).length, total: playable(all, p).length }), console.error)
-  }, [id, all, solved])
+    if (solved && !earlier) play('done')
+    void loadProgress(id).then((p) => setLeft({ left: unsolved(all, p).length, total: playable(all, p).length, back: round.map((x) => !p.get(x.key)?.solved) }), console.error)
+  }, [id, all, round, solved, earlier])
 
   const beaten = Boolean(boss && left?.left === 0)
-  const title = beaten ? `${set.title} is beaten!` : solved === round.length ? (solved === 1 ? 'Solved!' : `All ${solved} solved!`) : `${solved} of ${round.length} solved`
-  const text = beaten ? 'The next boss is waiting.' : missed ? `The ${missed === 1 ? 'one' : 'ones'} you missed will come back tomorrow.` : kind === 'habits' ? 'Now do it in a real game.' : boss && solved ? `${set.title} felt that.` : 'You saw what you missed in the real games.'
+  const title = earlier ? 'Today\'s 5 is done' : beaten ? `${set.title} is beaten!` : solved === round.length ? (solved === 1 ? 'Solved!' : `All ${solved} solved!`) : `${solved} of ${round.length} solved`
+  const text = earlier ? `${solved} of ${round.length} solved. A new set is ready tomorrow${missed ? ', with the ones you missed' : ''}.` : beaten ? 'The next boss is waiting.' : missed ? `The ${missed === 1 ? 'one' : 'ones'} you missed will come back tomorrow.` : kind === 'habits' ? 'Now do it in a real game.' : boss && solved ? `${set.title} felt that.` : 'You saw what you missed in the real games.'
   return (
     <div className="summary">
       <div className="summary-top">
@@ -197,17 +214,21 @@ function Summary({ set, outcomes, won, again }: { set: TrainingSet; outcomes: Ou
         {won > 0 && <p><strong>+{won} XP</strong>{levelUp && <span className="badge" data-status="improving">Level up!</span>}</p>}
         {saved && <Xp xp={saved.xp ?? 0} />}
       </div>
-      {left && left.total > 0 && kind !== 'today' && kind !== 'one' && (
+      {left && left.total > 0 && kind !== 'today' && kind !== 'more' && kind !== 'one' && (
         <div className="left">
           <p><strong>{set.title}</strong> <span>{left.left ? `${left.left} of ${left.total} left` : 'All solved'}</span></p>
           <div className="meter" data-boss={boss && ''}><i style={{ width: `${(100 * (boss ? left.left : left.total - left.left)) / left.total}%` }} /></div>
         </div>
       )}
       <ul className="replays">
-        {round.map((p, i) => <li key={p.key}><Replay puzzle={p} label={`Position ${i + 1}, ${RESULT[outcomes[i]]}.`} state={solvedIt(outcomes[i]) ? 'solved' : outcomes[i] === 'shown' ? 'missed' : undefined}>{RESULT[outcomes[i]]}</Replay></li>)}
+        {round.map((p, i) => {
+          const good = solvedIt(outcomes[i])
+          const result = outcomes[i] === 'shown' && !back[i] ? 'Missed' : RESULT[outcomes[i]]
+          return <li key={p.key}><Replay puzzle={p} label={`Position ${i + 1}, ${result}.`} state={good ? 'solved' : outcomes[i] === 'shown' ? 'missed' : undefined}>{good ? `✓ ${result}` : result}</Replay></li>
+        })}
       </ul>
       <div className="acts">
-        {beaten ? <Link href="/bosses" className="button primary">See the bosses</Link> : <button className="primary" onClick={again}>{boss ? 'Fight on' : kind === 'today' ? 'Five more' : 'Next set'}</button>}
+        {beaten ? <Link href="/bosses" className="button primary">See the bosses</Link> : kind === 'today' ? <Link href="/train/more" className="button primary">Five more</Link> : left?.left === 0 ? <Link href="/solved" className="button primary">See what you've solved</Link> : <button className="primary" onClick={again}>{boss ? 'Fight on' : kind === 'more' ? 'Five more' : 'Next set'}</button>}
         <Link href="/" className="button">Back to Coach</Link>
       </div>
     </div>

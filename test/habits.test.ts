@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Chess } from 'chess.js'
 import { MISTAKE } from '../src/core/analyze.ts'
-import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, settledAfter, isCurrent, track, trackHabits, type CoachData, type Habit, type Visit } from '../src/core/habits.ts'
+import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, settledAfter, isCurrent, openHabits, track, trackHabits, type CoachData, type Habit, type Visit } from '../src/core/habits.ts'
 import { findLeaks, toPast, type PastGame } from '../src/core/history.ts'
 import { habitHeadline } from '../src/core/story.ts'
 import { positionKey } from '../src/core/training.ts'
@@ -196,6 +196,18 @@ describe('history', () => {
   it('marks a gap with few games behind it as an early sign', () => {
     const games = [...past(12, { moves: 70, result: 'loss' }), ...past(40, { moves: 25, result: 'win' as Result })].map((g, i) => ({ ...g, endTime: i * 86_400 }))
     expect(findLeaks(games, 'rapid')).toMatchObject([{ key: 'long', value: 0, against: 100, games: 12, rest: 40, early: true }])
+  })
+})
+
+describe('habits in play', () => {
+  const { habits } = JSON.parse(readFileSync('public/sample/coach.json', 'utf8')) as CoachData
+  const current = habits.filter(isCurrent)
+  it('brings the next five once all five are solved, and keeps the solved ones', () => {
+    const top = current.slice(0, 5)
+    expect(openHabits(habits, () => false)).toEqual(top)
+    expect(openHabits(habits, (h) => top.indexOf(h) >= 0 && top.indexOf(h) < 4)).toEqual(top)
+    expect(openHabits(habits, (h) => top.includes(h))).toEqual(current.slice(0, 10))
+    expect(openHabits(habits, () => true)).toEqual(current)
   })
 })
 

@@ -4,19 +4,20 @@ import { Link } from 'wouter'
 import { LOST_CAUSE, RESCUED, RIGHT } from '../core/accept.ts'
 import type { BossKey } from '../core/bosses.ts'
 import { wordsFor } from '../core/coach.ts'
-import type { Outcome } from '../core/review.ts'
+import type { Outcome, Progress } from '../core/review.ts'
 import { autoStep, type Step } from '../core/steps.ts'
 import type { Puzzle } from '../core/training.ts'
 import type { UciEngine } from '../core/uci.ts'
 import { ARROW, Board, type BoardArrow } from './Board.tsx'
 import { Chance } from './Chance.tsx'
-import { dayAway, opponentName, plural, seconds, shortDate } from './format.ts'
+import { opponentName, plural, seconds, shortDate } from './format.ts'
 import { BOSS, Monster, OUCH, TAUNT } from './Monster.tsx'
 import { finished, makeJudge, playOn, still, toArrow, told, wait, type Played } from './moves.ts'
 import { canPlayOut, PlayOut } from './PlayOut.tsx'
 import { usePlayer } from './player.tsx'
 import { Rook, type Mood } from './Rook.tsx'
 import { play } from './sound.ts'
+import { Tick } from './Tick.tsx'
 import { capital, moveWords, PIECE_NAME, replyWords, TEASE } from '../core/words.ts'
 
 /** Wrong tries before "Show me" appears. */
@@ -31,7 +32,7 @@ const PRAISE = ['Yes!', 'Got it!', 'Nice find!', 'That\'s it!', 'Sharp!']
 
 /** One position to solve: find the move, see the reply when it's wrong, look back when it's done. */
 export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next = 'Next', inline, boss, combo = 0 }: {
-  puzzle: Puzzle; lead: Lead | null; getEngine(): Promise<UciEngine>; onAnswer(o: Outcome): Promise<Date>; onNext(): void; next?: string
+  puzzle: Puzzle; lead: Lead | null; getEngine(): Promise<UciEngine>; onAnswer(o: Outcome): Promise<Progress>; onNext(): void; next?: string
   /** The position was played out and the advantage kept. */
   onKept?(): void
   /** The boss this position belongs to, and how many of its positions are left. */
@@ -47,7 +48,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
   const [step, setStep] = useState<Step>({ at: lead && !still() ? 'intro' : 'ask' })
   const [hint, setHint] = useState(0)
   const [tries, setTries] = useState(0)
-  const [due, setDue] = useState<Date | null>(null)
+  const [saved, setSaved] = useState<Progress | null>(null)
   const [failed, setFailed] = useState(false)
   const helped = useRef(false)
   const [out, setOut] = useState<Played | null>(null)
@@ -106,7 +107,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
     if (shown) play('move')
     else play('right', Math.min(combo, 7))
     setStep({ at: 'right', uci, chance, shown })
-    onAnswer(shown ? 'shown' : helped.current ? 'helped' : 'clean').then(setDue, console.error)
+    onAnswer(shown ? 'shown' : helped.current ? 'helped' : 'clean').then(setSaved, console.error)
   }
 
   const onMove = useCallback(async (uci: string) => {
@@ -174,7 +175,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
       }
       case 'right': {
         const after = step.chance < RESCUED ? (lost ? 'Still in the fight.' : 'That holds on.') : words ? words.tip : 'Game rescued.'
-        if (step.shown) return ['ok', `It was ${moveWords(tried!.move)}.`, 'This one comes back tomorrow.']
+        if (step.shown) return ['ok', `It was ${moveWords(tried!.move)}.`, saved?.solved ? 'You\'ve solved this one before.' : 'This one comes back tomorrow.']
         const cheer = boss ? OUCH[m.ply % OUCH.length] : PRAISE[m.ply % PRAISE.length]
         return ['win', `${cheer} ${capital(moveWords(tried!.move))}.`, boss && !boss.left ? `${BOSS[boss.key].name} is beaten!` : step.uci === best ? after : `That works too. ${after}`]
       }
@@ -228,7 +229,7 @@ export function Solve({ puzzle, lead, getEngine, onAnswer, onKept, onNext, next 
           {step.at === 'unclear' && <button className="primary" onClick={() => { void onAnswer('skipped'); onNext() }}>{next}</button>}
           {answered && <button ref={nextButton} className="primary go" onClick={onNext}>{next}</button>}
         </div>
-        {answered && due && !inline && <p className="context back">Comes back {dayAway(due)}.</p>}
+        {answered && saved?.solved && <p className="context back"><Tick /> Saved as solved. <Link href="/solved">See all</Link></p>}
       </div>
     </div>
   )

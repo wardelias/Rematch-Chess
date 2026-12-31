@@ -13,7 +13,8 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 ## What it does
 
 - **Moves you keep repeating.** The same position and the same costly move, three or more times in 12 months, with how often you've played it ("20 of 20 times"). The strongest one is the headline.
-- **Training from your own mistakes.** Find the better move on the board. A wrong move gets its reply, so you see why it fails. Any move close to the best counts, and positions come back after 1, 3, 7 and 21 days.
+- **Training from your own mistakes.** Find the better move on the board. A wrong move gets its reply, so you see why it fails. Any move close to the best counts. A solved position is done for good, and a missed one comes back the next day.
+- **It remembers.** Today's 5 is one set a day that you can leave and pick up again. Solved positions, habits and week tasks get a tick and stay visible, and one page lists everything you've solved. This is saved in your browser, on this device.
 - **Play it out.** After a solved position, play five moves against the engine without losing more than 10 points of win chance.
 - **Did it work?** Each visit fetches your new games and looks for those positions. A habit you've trained is "Not seen yet", "Still there", "Improving" or "Broken" (a good move in the last three real games that got there), with a before and after count and links to the games.
 - **Openings.** Every opening you meet, by color, with wins, draws, losses and a verdict: keep it, about even or fix it. Each one has its variations, your repeated mistakes on a board, a drill, and where its losses are decided. That last part tells a bad opening from a good one you lose later.

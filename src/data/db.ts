@@ -3,7 +3,8 @@ import type { Checks, CoachData } from '../core/habits.ts'
 import type { PastGame } from '../core/history.ts'
 import type { Coaching } from '../core/coach.ts'
 import type { Roster } from '../core/bosses.ts'
-import type { GameDetail, GameSummary, TimeClass } from '../core/types.ts'
+import type { Daily } from '../core/training.ts'
+import type { GameDetail, GameSummary, Mistake, TimeClass } from '../core/types.ts'
 
 /** Everything is stored on this device only. Keys include the player, so profiles never mix. */
 export interface SavedPlayer {
@@ -26,11 +27,18 @@ export interface SavedCard {
   key: string
   player: string
   due: number
-  /** Missing on cards saved before the 1, 3, 7, 21 day ladder. */
-  step?: number
   /** Missing on the oldest cards. */
   solved?: boolean
+  /** When it was first solved. */
+  at?: number
+  /** What the position was about, so it can be shown when its game isn't loaded. Missing on older cards. */
+  about?: About
   unclear?: boolean
+}
+/** Enough of a solved position to show it again. */
+export interface About {
+  mistake: Mistake
+  opening: string
 }
 export interface SavedCoach {
   /** See coachKey in analyzer.ts. */
@@ -69,6 +77,13 @@ export interface SavedPlay {
   stars?: number
   /** The day the current week plan began. */
   planFrom?: string
+  /** The habits that plan is about, in order. */
+  planOf?: string[]
+  /** The latest set of today's 5, finished or not. */
+  today?: Daily
+  /** Days on which today's 5 was finished, and on which a boss was fought. */
+  fives?: string[]
+  fights?: string[]
 }
 /** Coaching words from the server. */
 export interface SavedWords {

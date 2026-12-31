@@ -1,12 +1,14 @@
+import { Link } from 'wouter'
 import { levelOf, streak, thisWeek, type DayState } from '../core/levels.ts'
 import { plural } from './format.ts'
 import { usePlay } from './hooks.ts'
+import { Tick } from './Tick.tsx'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const STATE: Record<DayState, string> = { trained: 'trained', rest: 'rest day', today: 'today', ahead: 'still to come', off: 'day off' }
 
 /** Level, stars and this week's training. Only shows up once there's something to show. */
-export function Level({ id }: { id: string }) {
+export function Level({ id, solved }: { id: string; solved: number }) {
   const play = usePlay(id)
   if (!play?.days?.length) return null
   const now = new Date()
@@ -19,6 +21,7 @@ export function Level({ id }: { id: string }) {
           <li key={d.key} data-state={d.state} aria-label={`${DAYS[i]}: ${STATE[d.state]}`}><span aria-hidden="true">{DAYS[i][0]}</span></li>
         ))}</ul>
         <p>{run > 1 ? <><b>{run}-day streak.</b> One rest day a week is free.</> : run ? 'Good start. One rest day a week is free.' : 'Any day is a good day to start.'}</p>
+        {solved > 0 && <p><Tick /> <Link href="/solved">{plural(solved, 'position')} solved</Link></p>}
       </div>
     </section>
   )

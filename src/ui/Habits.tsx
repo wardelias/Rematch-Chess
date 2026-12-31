@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { wordsFor } from '../core/coach.ts'
-import { beforeAfter, trackHabits, type HabitStatus, type Tracked, type Visit } from '../core/habits.ts'
+import { beforeAfter, trackHabits, type Habit, type HabitStatus, type Tracked, type Visit } from '../core/habits.ts'
 import { XP } from '../core/levels.ts'
 import { EARLY_SIGN } from '../core/report.ts'
 import { habitSet } from '../core/training.ts'
@@ -13,6 +13,7 @@ import { toArrow } from './moves.ts'
 import { usePlayer } from './player.tsx'
 import { Rook } from './Rook.tsx'
 import { play } from './sound.ts'
+import { Tick } from './Tick.tsx'
 
 /** With this many games, having no repeated mistake means something. */
 const MANY = 200
@@ -25,23 +26,24 @@ const STATUS: Record<HabitStatus, string> = { unseen: 'Not seen yet', still: 'St
 
 export function Habits({ training }: { training: Training | null }) {
   const { coach, sample, words, writing } = usePlayer()
-  const { now, leaving } = useMemo(() => trackHabits(coach?.habits ?? [], training?.followed ?? new Map()), [coach, training])
+  const solved = useCallback((h: Habit) => Boolean(training?.progress.get(h.key)?.solved), [training])
+  const { now, leaving } = useMemo(() => trackHabits(coach?.habits ?? [], training?.followed ?? new Map(), solved), [coach, training, solved])
   if (!coach?.scanned.games) return null
   const { checking, scanned } = coach
   const classes = scanned.classes.map((c) => TIME_CLASSES.find((t) => t.key === c)!.label)
   const gone = leaving.filter((t, i) => t.trained || i < LEAVING)
-  const left = now.filter((t) => !training?.progress.get(t.habit.key)?.solved).length
+  const left = now.filter((t) => !solved(t.habit)).length
   return (
     <>
       <section>
         <h2>Moves you keep repeating</h2>
-        <p className="lead">{classes.join(' and ')}, last 12 months, {plural(scanned.games, 'game')}.</p>
+        <p className="lead">{classes.join(' and ')}, last 12 months, {plural(scanned.games, 'game')}.{left < now.length && <> <b>{now.length - left} of {now.length} solved.</b></>}</p>
         {checking && !sample && <p className="basis" role="status">{checking.total ? `Checking your repeated moves with the engine: ${checking.done} of ${checking.total}.` : 'Looking for moves you repeat…'}</p>}
         {now.length > 0 ? (
           <>
             {writing ? <p className="basis" role="status" data-by="ai">Claude is writing your coaching. This takes about half a minute.</p>
               : now.some((t) => wordsFor(t.habit, words).ai) && <p className="basis" data-by="ai">Claude wrote the words, here and in training. The moves and numbers come from Stockfish and your games.</p>}
-            <ul className="cards">{now.map((t) => <HabitCard key={t.habit.id} tracked={t} />)}</ul>
+            <ul className="cards">{now.map((t) => <HabitCard key={t.habit.id} tracked={t} solved={solved(t.habit)} />)}</ul>
             {left > 0 && <Link href="/train/habits" className="button wide">{left === 1 ? 'Fix this habit' : `Fix ${left === now.length ? `all ${left}` : `the other ${left}`}`}</Link>}
           </>
         ) : !checking && <p className="basis">No costly move that you've repeated three times or more{scanned.games < MANY ? ' yet' : '. That\'s rare, and good'}.</p>}
@@ -50,14 +52,14 @@ export function Habits({ training }: { training: Training | null }) {
         <section>
           <h2>Habits you're leaving behind</h2>
           <p className="lead">You've been finding better moves here in real games.</p>
-          <ul className="cards">{gone.map((t) => <HabitCard key={t.habit.id} tracked={t} />)}</ul>
+          <ul className="cards">{gone.map((t) => <HabitCard key={t.habit.id} tracked={t} solved={solved(t.habit)} />)}</ul>
         </section>
       )}
     </>
   )
 }
 
-function HabitCard({ tracked: { habit: h, status, since } }: { tracked: Tracked }) {
+function HabitCard({ tracked: { habit: h, status, since }, solved }: { tracked: Tracked; solved: boolean }) {
   const { title } = wordsFor(h, usePlayer().words)
   const count = beforeAfter(h, since)
   return (
@@ -68,7 +70,8 @@ function HabitCard({ tracked: { habit: h, status, since } }: { tracked: Tracked 
         {title !== h.opening && <p className="where">{h.opening}</p>}
         <p>You play <b>{h.mistake.san}</b>. Stronger: <b>{h.mistake.bestSan}</b></p>
         <p>
-          {status ? <span className="badge" data-status={status}>{STATUS[status]}</span> : <em data-tone="bad">{h.times} of {h.visits} times</em>}
+          {solved && <><span className="badge" data-status="broken"><Tick /> Solved</span>{' '}</>}
+          {status ? !(solved && status === 'unseen') && <span className="badge" data-status={status}>{STATUS[status]}</span> : <em data-tone="bad">{h.times} of {h.visits} times</em>}
           {h.times < EARLY_SIGN && !status && <span className="early">early sign</span>}
         </p>
       </div>

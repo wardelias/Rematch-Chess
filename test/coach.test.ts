@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { checkDay, checkWords, findingOf, planDay, planSteps, readFinding, templateDay, templateWords, weekPlan, wordsFor, type Finding, type Words } from '../src/core/coach.ts'
+import { checkDay, checkWords, findingOf, planDay, planDone, planSteps, readFinding, templateDay, templateWords, weekPlan, wordsFor, type Finding, type PlanRecord, type Words } from '../src/core/coach.ts'
 import type { CoachData, Habit } from '../src/core/habits.ts'
 import { topHabits } from '../src/core/habits.ts'
 import { mayAsk } from '../src/core/coach.ts'
@@ -278,5 +278,30 @@ describe('asking for words again', () => {
     expect(mayAsk({ asked: 0, failed: minutes(5), coaching: null }, now)).toBe(false)
     expect(mayAsk({ asked: 0, failed: minutes(10), coaching: null }, now)).toBe(true)
     expect(mayAsk({ asked: minutes(60), failed: minutes(30), coaching }, now)).toBe(false)
+  })
+})
+
+describe('ticking off the week', () => {
+  const dates = ['2027-01-29', '2027-01-30', '2027-01-31', '2027-02-01', '2027-02-02', '2027-02-03', '2027-02-04']
+  const record: PlanRecord = { dates, solved: () => false, fives: [], fights: [], lastGame: null }
+  const done = (over: Partial<PlanRecord> = {}) => planDone(planSteps(3), { ...record, ...over }).map((d, i) => (d ? i + 1 : 0)).filter(Boolean)
+  it('ticks each task by what was done, not by which day had training', () => {
+    expect(done()).toEqual([])
+    expect(done({ solved: (i) => i < 2 })).toEqual([1, 3])
+    expect(done({ fives: [dates[1]] })).toEqual([2])
+    expect(done({ fights: [dates[3]] })).toEqual([4])
+    expect(done({ lastGame: dates[6] })).toEqual([7])
+  })
+  it('counts sets and fights from any day of the week, each of them once', () => {
+    expect(done({ fives: [dates[0]], fights: [dates[0]] })).toEqual([2, 4])
+    expect(done({ fives: [dates[4]] })).toEqual([2])
+    expect(done({ fives: [dates[2], dates[5]] })).toEqual([2, 5])
+    expect(done({ fives: dates })).toEqual([2, 5])
+  })
+  it('leaves out what was done in another week, and real games from before the last day', () => {
+    expect(done({ fives: ['2027-01-28', '2027-02-05'], fights: ['2027-01-28'], lastGame: dates[5] })).toEqual([])
+  })
+  it('gives the day of a habit that\'s gone to today\'s 5', () => {
+    expect(weekPlan([undefined, undefined, undefined], null).map((d) => d.step.kind)).toEqual(['five', 'five', 'five', 'boss', 'five', 'five', 'real'])
   })
 })

@@ -8,11 +8,12 @@ import { openingTrouble } from '../core/trouble.ts'
 import { ARROW, Board } from './Board.tsx'
 import { COLOR, opponentName, plural, shortDate } from './format.ts'
 import { GameCard } from './Games.tsx'
-import { useLine, useTraining } from './hooks.ts'
+import { useLine, useTraining, type Training } from './hooks.ts'
 import { playOn, toArrow, told } from './moves.ts'
 import { OpeningBoard, OpeningRow, Results, share, VERDICT } from './Openings.tsx'
 import { usePlayer } from './player.tsx'
 import { Rook } from './Rook.tsx'
+import { Tick } from './Tick.tsx'
 import { betterWords } from './Review.tsx'
 
 const GAMES = 6
@@ -56,7 +57,7 @@ export default function Opening({ set }: { set: string }) {
         </div>
       </div>
       <Advice row={row} picture={picture} habits={openingHabits(row, coach.habits).length} timeClass={timeClass} rest={rest} />
-      {spots.length > 0 && <Trouble set={set} spots={spots} more={openingHabits(row, coach.habits).length > spots.length} />}
+      {spots.length > 0 && <Trouble set={set} spots={spots} training={training} more={openingHabits(row, coach.habits).length > spots.length} />}
       {branches.length > 0 && (
         <section>
           <h2>Variations</h2>
@@ -99,18 +100,20 @@ function Advice({ row, picture: p, habits, timeClass, rest }: { row: OpeningStat
 }
 
 /** The positions where it goes wrong, on the board. */
-function Trouble({ set, spots, more }: { set: string; spots: Puzzle[]; more: boolean }) {
+function Trouble({ set, spots, training, more }: { set: string; spots: Puzzle[]; training: Training | null; more: boolean }) {
   const [index, setIndex] = useState(0)
   const { view, tone, start, stop } = useLine()
   const spot = spots[Math.min(index, spots.length - 1)]
   const { mistake: m, habit, game } = spot
+  const solved = (p: Puzzle) => Boolean(training?.progress.get(p.key)?.solved)
+  const left = spots.filter((p) => !solved(p)).length
   const [title, text] = view
     ? [view.step ? `${told(view.step.move, view.step.move.color === m.side ? 'You' : 'They')}.` : tone === 'better' ? 'The better line.' : 'What happens now.', `Move ${view.index} of ${view.total}.`]
     : [`${told(playOn(m.fen, m.uci)!.move)}.`, `${m.note} ${betterWords(m)}`]
   return (
     <section>
       <h2>Where it goes wrong</h2>
-      <p className="lead">{more && `The ${spots.length} mistakes that cost you most. `}Red is what you played, green is better.</p>
+      <p className="lead">{more && `The ${spots.length} mistakes that cost you most. `}Red is what you played, green is better.{left < spots.length && <> <b>{left ? `${spots.length - left} of ${spots.length} solved.` : `All ${spots.length > 1 ? spots.length : ''} solved.`}</b></>}</p>
       <div className="play" data-inline>
         <div className="play-board">
           <Board side={m.side} fen={view?.fen ?? m.fen} last={view?.last} tone={view ? (tone === 'better' ? 'good' : 'bad') : undefined}
@@ -121,13 +124,13 @@ function Trouble({ set, spots, more }: { set: string; spots: Puzzle[]; more: boo
           <div className="say"><Rook mood={view && tone === 'better' ? 'win' : 'ok'} /><div className="bubble" aria-live="polite"><h2>{title}</h2><p>{text}</p></div></div>
           <div className="acts">
             <button onClick={() => (view && !view.done ? stop() : start(m.fen, m.better, 'better'))}>{view && !view.done ? 'Stop' : 'Play the better line'}</button>
-            <Link href={`/train/${set}`} className="button primary">{spots.length > 1 ? `Drill these ${spots.length}` : 'Drill it'}</Link>
+            <Link href={`/train/${set}`} className={`button ${left ? 'primary' : ''}`}>{!left ? 'Practise again' : left < spots.length ? `Drill the other ${left}` : left > 1 ? `Drill these ${left}` : 'Drill it'}</Link>
           </div>
           {spots.length > 1 && (
             <ul className="replays spots">
               {spots.map((s, i) => (
-                <li key={s.key}><button aria-pressed={s === spot} onClick={() => { stop(); setIndex(i) }} aria-label={`Trouble spot ${i + 1}: move ${Math.ceil(s.mistake.ply / 2)}`}>
-                  <Board small fen={s.mistake.fen} side={s.mistake.side} arrows={[toArrow(s.mistake.uci, ARROW.played)]} /><span>Move {Math.ceil(s.mistake.ply / 2)}</span>
+                <li key={s.key}><button aria-pressed={s === spot} onClick={() => { stop(); setIndex(i) }} aria-label={`Trouble spot ${i + 1}: move ${Math.ceil(s.mistake.ply / 2)}${solved(s) ? ', solved' : ''}`}>
+                  <Board small fen={s.mistake.fen} side={s.mistake.side} arrows={[toArrow(s.mistake.uci, ARROW.played)]} /><span data-state={solved(s) ? 'solved' : undefined}>{solved(s) && <Tick />} Move {Math.ceil(s.mistake.ply / 2)}</span>
                 </button></li>
               ))}
             </ul>

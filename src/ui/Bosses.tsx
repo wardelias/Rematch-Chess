@@ -37,5 +37,5 @@ function BossCard({ boss: b }: { boss: Boss }) {
       </div>
     </>
   )
-  return b.state === 'open' ? <Link href={`/train/boss-${b.key}`} className="boss">{body}</Link> : <div className="boss" data-state={b.state}>{body}</div>
+  return b.state !== 'locked' ? <Link href={`/train/boss-${b.key}`} className="boss" data-state={b.state}>{body}</Link> : <div className="boss" data-state={b.state}>{body}</div>
 }

@@ -1,6 +1,6 @@
 import type { GameSummary, Mistake } from './types.ts'
 import type { Habit } from './habits.ts'
-import type { Progress } from './review.ts'
+import type { Outcome, Progress } from './review.ts'
 import { LOST_CAUSE, RESCUED } from './accept.ts'
 import { BLUNDER } from './analyze.ts'
 
@@ -84,17 +84,30 @@ export function pickSet(puzzles: Puzzle[], progress: Map<string, Progress>): Puz
   return makeSet([...winnableFirst(left.filter((p) => !progress.has(p.key))), ...winnableFirst(left.filter((p) => progress.has(p.key)).sort(due(progress)))])
 }
 
-/** Two habits, two recent blunders and one you missed before. Gaps are filled with what's due, then with other blunders. */
+/** Two habits, two recent blunders and one you missed before. Gaps are filled with other misses, then with other new positions. Nothing solved comes back. */
 export function todaysFive(habits: Puzzle[], blunders: Puzzle[], progress: Map<string, Progress>, now: number): Puzzle[] {
-  const isDue = (p: Puzzle) => progress.has(p.key) && progress.get(p.key)!.due <= now
-  const waiting = (list: Puzzle[]) => playable(list, progress).filter(isDue).sort(due(progress))
+  const missed = (list: Puzzle[]) => unsolved(list, progress).filter((p) => progress.has(p.key) && progress.get(p.key)!.due <= now).sort(due(progress))
   const fresh = (list: Puzzle[]) => playable(list, progress).filter((p) => !progress.has(p.key))
   const recent = winnableFirst([...fresh(blunders)].sort((a, b) => (b.game?.endTime ?? 0) - (a.game?.endTime ?? 0)))
-  const missed = waiting([...habits, ...blunders]).filter((p) => progress.get(p.key)!.step === 1)
-  const mine = [...fresh(habits), ...waiting(habits)].slice(0, 2)
-  const plan = [...mine, ...recent.slice(0, 2), ...missed.filter((p) => !mine.includes(p)).slice(0, 1)]
-  return makeSet([...plan, ...waiting([...habits, ...blunders]), ...recent, ...fresh(habits), ...unsolved(blunders, progress).sort(due(progress))])
+  const mine = [...fresh(habits), ...missed(habits)].slice(0, 2)
+  const before = missed([...habits, ...blunders]).filter((p) => !mine.includes(p))
+  return makeSet([...mine, ...recent.slice(0, 2), ...before, ...recent, ...fresh(habits)])
 }
+
+/** One day's five, saved as they were dealt, so the set can be left halfway and stays the same all day. */
+export interface Daily {
+  /** As `2026-12-30`. */
+  day: string
+  puzzles: Puzzle[]
+  /** One for each position. Null while it's still to do. */
+  outcomes: (Outcome | null)[]
+}
+
+export const dailyDone = (d: Daily) => d.outcomes.every((o) => o !== null)
+
+/** Picks up a saved set. Positions solved somewhere else in the meantime don't have to be done twice. */
+export const resume = (d: Daily, progress: Map<string, Progress>): Daily =>
+  ({ ...d, outcomes: d.puzzles.map((p, i) => d.outcomes[i] ?? (progress.get(p.key)?.solved ? 'helped' : null)) })
 
 function collect(games: GameSummary[], keep: (g: GameSummary, m: Mistake) => boolean): Puzzle[] {
   const found = new Map<string, Puzzle>()

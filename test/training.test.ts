@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { accept } from '../src/core/accept.ts'
 import { review, type Progress } from '../src/core/review.ts'
 import { autoStep } from '../src/core/steps.ts'
-import { lostCause, pickSet, todaysFive, unsolved } from '../src/core/training.ts'
+import { dailyDone, lostCause, pickSet, resume, todaysFive, unsolved, type Daily } from '../src/core/training.ts'
 import { keys, puzzle, waiting } from './make.ts'
 
 const NOW = 1000
@@ -43,9 +43,18 @@ describe('today\'s five', () => {
   it('fills gaps with other blunders', () => {
     expect(keys(todaysFive([], blunders, new Map(), NOW))).toEqual(['b7', 'b6', 'b5', 'b4', 'b3'])
   })
-  it('leaves out what isn\'t due yet while there is something new', () => {
-    const progress = new Map([['h0', waiting(NOW + 1, { solved: true })], ['b7', waiting(NOW + 1)]])
-    expect(keys(todaysFive(habits, blunders, progress, NOW))).toEqual(['h1', 'h2', 'b6', 'b5', 'b4'])
+  it('never brings back a solved position, however long ago', () => {
+    const progress = new Map([...habits, ...blunders].map((p) => [p.key, waiting(0, { solved: true })]))
+    expect(todaysFive(habits, blunders, progress, NOW)).toEqual([])
+    progress.delete('b3')
+    expect(keys(todaysFive(habits, blunders, progress, NOW))).toEqual(['b3'])
+  })
+  it('holds a miss back until the next day', () => {
+    const progress = new Map([['b7', waiting(NOW + 1)], ['h0', waiting(NOW + 1)]])
+    const set = keys(todaysFive(habits, blunders, progress, NOW))
+    expect(set).toEqual(['h1', 'h2', 'b6', 'b5', 'b4'])
+    expect(keys(todaysFive([], [puzzle('b7')], progress, NOW))).toEqual([])
+    expect(keys(todaysFive([], [puzzle('b7')], progress, NOW + 1))).toEqual(['b7'])
   })
   it('never repeats a position', () => {
     const set = keys(todaysFive(habits, [...blunders, puzzle('h0', 65, 99)], new Map(), NOW))
@@ -60,29 +69,32 @@ describe('accepting a move', () => {
   })
 })
 
-describe('review dates', () => {
+describe('a day\'s five', () => {
+  const daily = (outcomes: Daily['outcomes']): Daily => ({ day: '2027-01-01', puzzles: ten.slice(0, outcomes.length), outcomes })
+  it('goes on where it was left', () => {
+    const d = daily(['clean', 'shown', null])
+    expect(resume(d, new Map())).toEqual(d)
+    expect(dailyDone(d)).toBe(false)
+    expect(dailyDone(daily(['clean', 'shown', 'skipped']))).toBe(true)
+  })
+  it('ticks what was solved somewhere else, but not what was missed', () => {
+    expect(resume(daily([null, null, null]), new Map([['p0', waiting(0, { solved: true })], ['p1', waiting(0)]])).outcomes).toEqual(['helped', null, null])
+  })
+})
+
+describe('remembering answers', () => {
   const day = (n: number, hour = 0) => new Date(2027, 0, n, hour)
-  const days = (p: Progress, from: number) => Math.round((p.due - day(from).getTime()) / 86_400_000)
-  it('comes back after 1, 3, 7 and 21 days', () => {
-    let at = 1
-    let p: Progress | undefined
-    const gaps: number[] = []
-    for (let i = 0; i < 5; i++) {
-      p = review(p, 'clean', day(at, 20))
-      gaps.push(days(p, at))
-      at += gaps[i]
+  it('keeps a position solved for good, first try or not', () => {
+    for (const o of ['clean', 'helped'] as const) {
+      const p = review(undefined, o, day(1, 20))
+      expect(p).toMatchObject({ solved: true, at: day(1, 20).getTime() })
+      for (const later of ['shown', 'helped', 'clean'] as const) expect(review(p, later, day(9))).toEqual(p)
     }
-    expect(gaps).toEqual([1, 3, 7, 21, 21])
   })
-  it('starts again after a miss, and keeps what was solved', () => {
-    const far = { step: 4, due: day(5).getTime(), solved: true }
-    expect(review(far, 'shown', day(5, 9))).toEqual({ step: 1, due: day(6).getTime(), solved: true })
-    expect(review(far, 'helped', day(5, 9)).step).toBe(1)
-    expect(review(undefined, 'shown', day(5)).solved).toBe(false)
-  })
-  it('doesn\'t move on for playing it again before it\'s due', () => {
-    const p = { step: 2, due: day(9).getTime(), solved: true }
-    expect(review(p, 'clean', day(7))).toEqual(p)
+  it('brings a miss back the next morning, until it\'s solved', () => {
+    const p = review(undefined, 'shown', day(1, 20))
+    expect(p).toEqual({ due: day(2).getTime(), solved: false })
+    expect(review(p, 'helped', day(2, 9))).toMatchObject({ solved: true, at: day(2, 9).getTime() })
   })
   it('never counts a skipped position as solved', () => {
     expect(review(undefined, 'skipped', day(1))).toMatchObject({ solved: false, unclear: true })
