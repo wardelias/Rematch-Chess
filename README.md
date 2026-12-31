@@ -4,9 +4,9 @@ Find the chess mistakes you keep repeating, and fix them on a board. Enter a che
 
 **[Open Rematch](https://rematchchess.com)**, or go straight to [the sample player](https://rematchchess.com/#/sample).
 
-| | |
-|---|---|
-| ![The Coach screen for the sample player: "You've passed up a free pawn 20 times", with the repeated moves below](docs/coach.png) | ![Training: a wrong move with the reply on the board](docs/train.png) |
+| | | |
+|---|---|---|
+| ![The Coach screen for the sample player: "You've passed up a free pawn 20 times", with the repeated moves below](docs/coach.png) | ![Training: a wrong move with the reply on the board](docs/train.png) | ![The Caro-Kann page: 50% won over 520 games, with advice](docs/opening.png) |
 
 Rematch isn't affiliated with or endorsed by Chess.com.
 
@@ -16,7 +16,7 @@ Rematch isn't affiliated with or endorsed by Chess.com.
 - **Training from your own mistakes.** Find the better move on the board. A wrong move gets its reply, so you see why it fails. Any move close to the best counts, and positions come back after 1, 3, 7 and 21 days.
 - **Play it out.** After a solved position, play five moves against the engine without losing more than 10 points of win chance.
 - **Did it work?** Each visit fetches your new games and looks for those positions. A habit you've trained is "Not seen yet", "Still there", "Improving" or "Broken" (a good move in the last three real games that got there), with a before and after count and links to the games.
-- **Openings by color**, with your score and games in each. Tap one to see where it goes wrong and practise the better line.
+- **Openings.** Every opening you meet, by color, with wins, draws, losses and a verdict: keep it, about even or fix it. Each one has its variations, your repeated mistakes on a board, a drill, and where its losses are decided. That last part tells a bad opening from a good one you lose later.
 - **Bosses.** Your losses grouped by what decided them. Every position you solve takes a bite out of the boss, and beating one unlocks the next.
 - **XP, levels, stars and combos** for training, and a streak with one free rest day a week.
 - **A week plan** with one thing to do each day, and coaching text with a bit of humor.

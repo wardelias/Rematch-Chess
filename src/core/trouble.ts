@@ -1,25 +1,15 @@
 import type { GameSummary, Side } from './types.ts'
 import { MISTAKE } from './analyze.ts'
 import type { Habit } from './habits.ts'
-import { LINE_PLIES, type OpeningScore } from './history.ts'
-import { openingBranch, openingFamily } from './openings.ts'
+import { LINE_PLIES } from './history.ts'
+import { inOpening, openingHabits } from './repertoire.ts'
 import { positionKey, type Puzzle } from './training.ts'
-
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-export const openingSet = (o: Pick<OpeningScore, 'side' | 'name'>) => `opening-${o.side}-${slug(o.name)}`
-
-/** `Caro-Kann Defense: Exchange` covers every line of that branch, `Caro-Kann Defense` all of them. */
-export function inOpening(row: string, opening: string): boolean {
-  const branch = row.split(': ')[1]
-  return openingFamily(row) === openingFamily(opening) && (!branch || openingBranch(opening) === branch)
-}
 
 const SHOWN = 5
 
 /** The positions where an opening goes wrong: repeated mistakes first, then the costliest slips in the first 15 moves. */
 export function openingTrouble(row: { name: string; side: Side }, habits: Habit[], games: GameSummary[]): Puzzle[] {
-  const out: Puzzle[] = habits
-    .filter((h) => h.mistake.side === row.side && inOpening(row.name, h.opening))
+  const out: Puzzle[] = openingHabits(row, habits)
     .map((habit) => ({ key: habit.key, mistake: habit.mistake, game: null, habit, times: habit.times }))
   const slips = new Map<string, Puzzle>()
   for (const game of games) {

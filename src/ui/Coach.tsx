@@ -2,12 +2,11 @@ import { useMemo, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { RESCUED } from '../core/accept.ts'
 import { topHabits } from '../core/habits.ts'
-import { findLeaks, openingScores, type OpeningScore } from '../core/history.ts'
+import { findLeaks } from '../core/history.ts'
 import { xpFor } from '../core/levels.ts'
 import { buildReport, EARLY_SIGN, type Report } from '../core/report.ts'
 import { habitHeadline } from '../core/story.ts'
 import { allPuzzles, costliest, puzzlesFor, unsolved, type Puzzle } from '../core/training.ts'
-import { openingSet } from '../core/trouble.ts'
 import { award, record } from '../data/schedule.ts'
 import { Details } from './Details.tsx'
 import { dateRange, percent, plural } from './format.ts'
@@ -56,10 +55,7 @@ export function Coach() {
       <Habits training={training} />
       <Week habits={habits} />
       {training && report.games > 0 && <Costliest report={report} training={training} headline={lead !== null} />}
-      <div className="two">
-        <Openings />
-        <Leaks report={report} />
-      </div>
+      <Leaks report={report} />
       {report.games > 0 && !loading && <Details report={report} />}
     </>
   )
@@ -93,37 +89,6 @@ function Costliest({ report, training, headline }: { report: Report; training: T
       }} next="Another one"
         onNext={() => { done.current.add(puzzle.key); setPuzzle(pick()) }} />
     </section>
-  )
-}
-
-const VERDICT = { keep: 'keep', fair: 'even', fix: 'fix' }
-
-function Openings() {
-  const { coach, timeClass } = usePlayer()
-  const rows = useMemo(() => openingScores(coach?.history ?? [], timeClass), [coach, timeClass])
-  if (!coach?.scanned.games) return null
-  return (
-    <section>
-      <h2>Your openings</h2>
-      <p className="lead">Your {timeClass} score, last 6 months. Tap one to see where it goes wrong.</p>
-      {!rows.length && <p className="basis">An opening shows up here after {EARLY_SIGN} games with it.</p>}
-      {(['w', 'b'] as const).map((side) => rows.some((r) => r.side === side) && (
-        <div key={side}>
-          <h3 className="openings-side">As {side === 'w' ? 'White' : 'Black'}</h3>
-          <ul className="openings">{rows.filter((r) => r.side === side).map((r) => <li key={r.name}><OpeningRow row={r} /></li>)}</ul>
-        </div>
-      ))}
-    </section>
-  )
-}
-
-function OpeningRow({ row: r }: { row: OpeningScore }) {
-  return (
-    <Link href={`/opening/${openingSet(r)}`} className="opening" data-verdict={r.verdict}>
-      <span className="opening-name"><b>{r.name}</b> <span>{r.games} games, {VERDICT[r.verdict]}</span></span>
-      <span className="meter"><i style={{ width: `${r.score}%` }} /></span>
-      <strong>{r.score}%</strong>
-    </Link>
   )
 }
 

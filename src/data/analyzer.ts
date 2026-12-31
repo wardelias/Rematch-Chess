@@ -4,6 +4,8 @@ import { ANALYSIS_VERSION, analyzeGame } from '../core/analyze.ts'
 import { confirmHabits, findRepeats, type Checker, type Checks, type CoachData, type Habit, type Repeat } from '../core/habits.ts'
 import { EARLY_SIGN } from '../core/report.ts'
 import { DAY, HISTORY_DAYS, toPast, type PastGame } from '../core/history.ts'
+import { fixOpening } from '../core/openings.ts'
+import { openingLines } from '../core/repertoire.ts'
 import { Archive, ChessComError } from './chesscom.ts'
 import { db, gameKey } from './db.ts'
 import { engineCount, startEngine } from './engine-browser.ts'
@@ -102,7 +104,8 @@ class Analyzer {
     if (saved) this.set({ coach: saved.data })
     const classes = habitClasses(timeClass)
     const start = Date.now() / 1000 - HISTORY_DAYS * DAY
-    const old = (kept?.games ?? []).filter((g) => g.endTime > start)
+    // Games saved before opening names were fixed.
+    const old = (kept?.games ?? []).filter((g) => g.endTime > start).map((g) => ({ ...g, opening: fixOpening(g.opening) }))
     const fresh = await archive.since(Math.max(start, ...old.map((g) => g.endTime)), classes)
     const games = [...old, ...fresh.map((g) => toPast(g, player))]
     await db.past.put({ key, games })
@@ -110,6 +113,7 @@ class Analyzer {
       coach: {
         history: games.map(({ line: _, url: __, ...g }) => g),
         scanned: { games: games.length, classes },
+        lines: openingLines(games),
         habits: saved?.data.habits ?? [],
         checking: { done: 0, total: 0 },
       },

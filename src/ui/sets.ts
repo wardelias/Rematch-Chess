@@ -1,9 +1,9 @@
 import { buildBosses, type BossKey } from '../core/bosses.ts'
 import { isCurrent, topHabits, type CoachData } from '../core/habits.ts'
-import { openingScores } from '../core/history.ts'
+import { findOpening } from '../core/repertoire.ts'
 import { allPuzzles, habitPuzzles, pickSet, puzzlesFor, todaysFive, unsolved, type Puzzle } from '../core/training.ts'
-import { openingSet, openingTrouble } from '../core/trouble.ts'
-import type { GameSummary, TimeClass } from '../core/types.ts'
+import { openingTrouble } from '../core/trouble.ts'
+import type { GameSummary } from '../core/types.ts'
 import type { Training } from './hooks.ts'
 import { BOSS } from './Monster.tsx'
 
@@ -23,10 +23,10 @@ export interface TrainingSet {
   left: number
 }
 
-interface Source { games: GameSummary[]; coach: CoachData | null; timeClass: TimeClass; training: Training }
+interface Source { games: GameSummary[]; coach: CoachData | null; training: Training }
 
 /** Turns the last part of a `/train/...` address into positions to play. */
-export function findSet(set: string | null, { games, coach, timeClass, training: { progress, roster } }: Source): TrainingSet {
+export function findSet(set: string | null, { games, coach, training: { progress, roster } }: Source): TrainingSet {
   const habits = coach?.habits ?? []
   const count = (all: Puzzle[]) => unsolved(all, progress).length
   const finish = (kind: TrainingSet['kind'], title: string, all: Puzzle[], boss?: BossKey): TrainingSet => ({ kind, title, all, round: pickSet(all, progress), boss, left: count(all) })
@@ -42,7 +42,7 @@ export function findSet(set: string | null, { games, coach, timeClass, training:
     return { kind: 'habits', title: 'Your habits', all, round: set === 'habits' ? rest : [all[0], ...rest].filter(Boolean).slice(0, 5), left: count(all) }
   }
   if (set.startsWith('opening-')) {
-    const row = openingScores(coach?.history ?? [], timeClass).find((o) => openingSet(o) === set)
+    const row = findOpening(coach?.history ?? [], set)
     const all = row ? openingTrouble(row, habits, games) : []
     const left = pickSet(all, progress)
     return { kind: 'opening', title: row?.name ?? 'Opening', all, round: left.length ? left : all, left: count(all) }

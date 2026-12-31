@@ -2,7 +2,6 @@ import type { RawGame, Result, Side, TimeClass } from './types.ts'
 import { mean } from './score.ts'
 import { EARLY_SIGN } from './report.ts'
 import { toMeta } from './games.ts'
-import { openingBranch, openingFamily } from './openings.ts'
 
 /** A finished game without any engine work: enough for opening scores, streaks and repeated moves. */
 export interface PastGame {
@@ -26,7 +25,6 @@ export type Past = Omit<PastGame, 'line' | 'url'>
 export const LINE_PLIES = 30
 export const DAY = 86_400
 export const HISTORY_DAYS = 365
-export const OPENING_DAYS = 183
 
 /** Reads the moves with a plain text scan: a full PGN parse of a year of games would freeze the page. */
 export function toPast(g: RawGame, username: string): PastGame {
@@ -38,51 +36,14 @@ export function toPast(g: RawGame, username: string): PastGame {
 
 const points = (g: { result: Result }) => (g.result === 'win' ? 100 : g.result === 'draw' ? 50 : 0)
 export const score = (games: { result: Result }[]) => Math.round(mean(games.map(points)))
-const since = <T extends Past>(games: T[], days: number) => {
-  const from = Math.max(...games.map((g) => g.endTime)) - days * DAY
-  return games.filter((g) => g.endTime >= from)
-}
-
-export interface OpeningScore {
-  name: string
-  side: Side
-  games: number
-  score: number
-  verdict: 'keep' | 'fair' | 'fix'
-}
-
-const ROWS_PER_COLOR = 4
-
-/**
- * Score per opening and color over the last six months. A branch gets its own row when it goes clearly better or worse
- * than the whole opening. Rows with fewer than ten games are left out: they'd be guesses.
- */
-export function openingScores(all: Past[], timeClass: TimeClass): OpeningScore[] {
-  const same = all.filter((g) => g.timeClass === timeClass)
-  if (!same.length) return []
-  const games = since(same, OPENING_DAYS)
-  const out: OpeningScore[] = []
-  for (const side of ['w', 'b'] as const) {
-    const rows: OpeningScore[] = []
-    const add = (name: string, side: Side, of: Past[]) => {
-      const s = score(of)
-      rows.push({ name, side, games: of.length, score: s, verdict: s >= 60 ? 'keep' : s < 50 ? 'fix' : 'fair' })
-    }
-    for (const [family, list] of groupBy(games.filter((g) => g.side === side && g.opening !== 'Unknown opening'), (g) => openingFamily(g.opening))) {
-      if (list.length < EARLY_SIGN) continue
-      add(family, side, list)
-      for (const [branch, part] of groupBy(list, (g) => openingBranch(g.opening) ?? '')) {
-        if (branch && part.length >= EARLY_SIGN && part.length < list.length * 0.8 && Math.abs(score(part) - score(list)) >= 8) add(`${family}: ${branch}`, side, part)
-      }
-    }
-    out.push(...rows.sort((a, b) => b.games - a.games).slice(0, ROWS_PER_COLOR).sort((a, b) => b.score - a.score))
-  }
-  return out
-}
-
-function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
+export function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>()
-  for (const x of items) out.set(key(x), [...(out.get(key(x)) ?? []), x])
+  for (const x of items) {
+    const k = key(x)
+    const group = out.get(k)
+    if (group) group.push(x)
+    else out.set(k, [x])
+  }
   return out
 }
 

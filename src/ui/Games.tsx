@@ -6,7 +6,7 @@ import { positionKey } from '../core/training.ts'
 import type { GameSummary } from '../core/types.ts'
 import { ARROW, Board } from './Board.tsx'
 import { opponentName, shortDate } from './format.ts'
-import { useTraining } from './hooks.ts'
+import { useTraining, type Training } from './hooks.ts'
 import { toArrow } from './moves.ts'
 import { usePlayer } from './player.tsx'
 
@@ -27,7 +27,7 @@ export function Games() {
         {FILTERS.map((f) => <button key={f.key} aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setShown(PAGE) }}>{f.label}</button>)}
       </div>
       {list.length === 0 ? <p className="quiet">No games to show here yet.</p> : (
-        <ul className="cards">{list.slice(0, shown).map((g) => <li key={g.id}><GameCard game={g} solved={(fen) => Boolean(training?.progress.get(positionKey(fen))?.solved)} /></li>)}</ul>
+        <ul className="cards">{list.slice(0, shown).map((g) => <li key={g.id}><GameCard game={g} training={training} /></li>)}</ul>
       )}
       {list.length > shown && <button className="wide" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, list.length - shown)} more</button>}
     </>
@@ -36,9 +36,9 @@ export function Games() {
 
 const RESULT = { win: 'Win', loss: 'Loss', draw: 'Draw' }
 
-function GameCard({ game: g, solved }: { game: GameSummary; solved(fen: string): boolean }) {
+export function GameCard({ game: g, training }: { game: GameSummary; training: Training | null }) {
   const turn = turningPoint(g)
-  const rescued = g.result === 'loss' && turn && solved(turn.fen)
+  const rescued = g.result === 'loss' && turn && training?.progress.get(positionKey(turn.fen))?.solved
   return (
     <Link href={`/game/${g.id}${turn ? `/${turn.ply}` : ''}`} className="card">
       {turn ? <Board small fen={turn.fen} side={g.side} arrows={[toArrow(turn.uci, ARROW.played), ...(turn.bestUci ? [toArrow(turn.bestUci, ARROW.better)] : [])]} /> : <FinalBoard game={g} />}

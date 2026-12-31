@@ -6,9 +6,11 @@ const REPAIRS: [RegExp, string][] = [
   [/\b(Nimzo|Bogo|Semi|Smith|Blackmar|Mieses|Botvinnik|Zukertort|Nimzowitsch|Pseudo|Anti|Neo) (Indian|Larsen|Slav|Tarrasch|Morra|Diemer|Kotrc|Carls|Chigorin|Trompowsky|Grunfeld|Catalan)\b/g, '$1-$2'],
   [/\bReti\b/g, 'Réti'],
   [/\bGrunfeld\b/g, 'Grünfeld'],
+  // `Queen's Gambit Declined` is one opening, with or without a variation after it.
+  [/\bGambit: (Declined|Accepted)\b/g, 'Gambit $1'],
 ]
 
-const FAMILY = /^(.+?\b(?:Opening|Defense|Countergambit|Gambit(?: Declined| Accepted)?|Game|System|Attack|Indian))\b:? (.+)$/
+const FAMILY = /^(.+?\b(?:Opening|Defense|Countergambit|Gambit(?: Declined| Accepted|(?! Declined$| Accepted$))|Game|System|Attack|Indian))\b:? (.+)$/
 
 /** `Caro Kann Defense Advance Botvinnik Carls Defense` -> `Caro-Kann Defense: Advance Botvinnik-Carls Defense`. Safe to run twice. */
 export function fixOpening(name: string): string {

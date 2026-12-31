@@ -58,6 +58,8 @@ describe('games', () => {
     expect(openingName(undefined)).toBe('Unknown opening')
     expect(['Birds Opening', 'Kings Pawn Opening', 'Caro Kann Defense Exchange Variation', 'Reti Opening'].map(fixOpening)).toEqual(['Bird\'s Opening', 'King\'s Pawn Opening', 'Caro-Kann Defense: Exchange Variation', 'Réti Opening'])
     expect(fixOpening(fixOpening('Caro Kann Defense Exchange Variation'))).toBe('Caro-Kann Defense: Exchange Variation')
+    for (const name of ['Queens Gambit Declined', 'Queen\'s Gambit: Declined', 'Queen\'s Gambit Declined']) expect(fixOpening(name)).toBe('Queen\'s Gambit Declined')
+    expect(fixOpening('Queens Gambit Declined Exchange Variation')).toBe('Queen\'s Gambit Declined: Exchange Variation')
   })
   it('reads clocks from the PGN', () => {
     const g = parseGame(raw().pgn!)

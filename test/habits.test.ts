@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Chess } from 'chess.js'
 import { MISTAKE } from '../src/core/analyze.ts'
 import { beforeAfter, confirmHabits, DEEP, findRepeats, habitStatus, settledAfter, isCurrent, track, trackHabits, type CoachData, type Habit, type Visit } from '../src/core/habits.ts'
-import { findLeaks, openingScores, toPast, type PastGame } from '../src/core/history.ts'
+import { findLeaks, toPast, type PastGame } from '../src/core/history.ts'
 import { habitHeadline } from '../src/core/story.ts'
 import { positionKey } from '../src/core/training.ts'
 import type { RawGame, Result } from '../src/core/types.ts'
@@ -192,10 +192,6 @@ describe('history', () => {
       white: { username: 'Ann', rating: 1, result: 'win' }, black: { username: 'Bob', rating: 1, result: 'resigned' } } as RawGame
     expect(toPast(raw, 'ann')).toMatchObject({ moves: 20, result: 'win' })
     expect(toPast(raw, 'ann').line).toHaveLength(30)
-  })
-  it('scores openings by color and leaves out small samples', () => {
-    const games = [...past(12, { result: 'win' }), ...past(12, { side: 'b', result: 'loss', opening: 'Caro-Kann Defense' }), ...past(9, { opening: 'Italian Game' })]
-    expect(openingScores(games, 'rapid')).toMatchObject([{ side: 'w', games: 12, score: 100, verdict: 'keep' }, { side: 'b', games: 12, score: 0, verdict: 'fix' }])
   })
   it('marks a gap with few games behind it as an early sign', () => {
     const games = [...past(12, { moves: 70, result: 'loss' }), ...past(40, { moves: 25, result: 'win' as Result })].map((g, i) => ({ ...g, endTime: i * 86_400 }))

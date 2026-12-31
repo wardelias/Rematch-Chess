@@ -7,6 +7,8 @@ export const TIME_CLASSES: { key: TimeClass; label: string }[] = [
   { key: 'daily', label: 'Daily' },
 ]
 
+export const COLOR = { w: 'White', b: 'Black' }
+
 const short = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' })
 const full = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' })
 const date = (s: number) => new Date(s * 1000)

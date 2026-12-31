@@ -73,6 +73,8 @@ export interface CoachData {
   /** A year of finished games. */
   history: Past[]
   scanned: { games: number; classes: TimeClass[] }
+  /** The usual first moves of each opening, see `openingLines`. Missing in data saved before the Openings tab. */
+  lines?: Record<string, string>
   /** Most win chance lost in total first. */
   habits: Habit[]
   /** Null once every repeated move has been checked. */

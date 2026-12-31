@@ -34,8 +34,8 @@ export default function Train({ set }: { set: string | null }) {
     let live = true
     void (async () => {
       const training = await loadTraining(id).catch(() => NO_TRAINING)
-      const { games, coach, timeClass, detail } = latest.current
-      const found = findSet(set, { games: games ?? [], coach, timeClass, training })
+      const { games, coach, detail } = latest.current
+      const found = findSet(set, { games: games ?? [], coach, training })
       const { boss, all } = found
       // The fight begins: these positions stay with this boss from now on.
       if (boss && all.length && !training.roster.some(([key]) => key === boss)) {

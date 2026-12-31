@@ -6,8 +6,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { RawGame } from '../src/core/types.ts'
 import { isUsable } from '../src/core/games.ts'
-import { DAY, findLeaks, HISTORY_DAYS, openingScores, toPast } from '../src/core/history.ts'
+import { DAY, findLeaks, HISTORY_DAYS, toPast } from '../src/core/history.ts'
 import { confirmHabits, findRepeats, habitStatus, isCurrent, lastPlayed, type CoachData } from '../src/core/habits.ts'
+import { openingLines, openingStats } from '../src/core/repertoire.ts'
 import { startEngine } from './engine-node.ts'
 
 const [file, username, until, out] = process.argv.slice(2)
@@ -29,12 +30,13 @@ const { habits, checks } = await time('check with the engine', () => confirmHabi
 engines.forEach((e) => e.close())
 console.log(`${Object.values(checks).filter((c) => c.deep).length} rechecked at depth 18 or more, ${habits.length} confirmed`)
 for (const h of habits) console.log(`${isCurrent(h) ? '       ' : habitStatus(h, lastPlayed(h)).padEnd(7)} ${h.mistake.san} ${h.times} of ${h.visits}, better ${h.mistake.bestSan}, ${h.mistake.before} to ${h.mistake.after} | ${h.opening} | ${h.mistake.note}`)
-console.table(openingScores(history, 'rapid'))
+console.table(openingStats(history).filter((o) => o.verdict !== 'early'))
 console.table(findLeaks(history, 'rapid'))
 const data: CoachData = {
-  // The sample only shows rapid scores, and its opponents stay anonymous.
-  history: history.filter((g) => g.timeClass === 'rapid').map(({ line: _, url: __, ...g }) => g),
+  // The sample's opponents stay anonymous.
+  history: history.map(({ line: _, url: __, ...g }) => g),
   scanned: { games: history.length, classes: ['rapid', 'blitz'] },
+  lines: openingLines(history),
   habits,
   checking: null,
 }
